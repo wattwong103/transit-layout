@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { b2Interior } from "@/data/interior";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { ExplorerDataset, Point2 } from "@/types/explorer";
 import { getSpaceOpenings } from "@/lib/explorer";
@@ -318,22 +319,24 @@ export function buildModel(data: ExplorerDataset, separation: number): Model {
       const previous = parent;
       parent = detail;
       parent.userData.id = space.id;
-      for (const offset of [-5, 5]) {
-        box(
-          at(
-            [space.labelPosition[0] + offset, space.labelPosition[1]],
-            height + 5,
-          ),
-          0.7,
-          7,
-          0.7,
-          "#ccc9c0",
-          0,
-          1,
-          false,
-        );
+      if (space.id !== b2Interior.spaceId) {
+        for (const offset of [-5, 5]) {
+          box(
+            at(
+              [space.labelPosition[0] + offset, space.labelPosition[1]],
+              height + 5,
+            ),
+            0.7,
+            7,
+            0.7,
+            "#ccc9c0",
+            0,
+            1,
+            false,
+          );
+        }
       }
-      if (space.kind === "concourse")
+      if (space.kind === "concourse" && space.id !== b2Interior.spaceId)
         for (const offset of [-3, 0, 3]) {
           box(
             at(
@@ -349,6 +352,24 @@ export function buildModel(data: ExplorerDataset, separation: number): Model {
             false,
           );
         }
+      if (space.id === b2Interior.spaceId) {
+        // Fixtures are diagram decorations, not verified station features.
+        detail.userData.showOnFloor = space.levelId;
+        for (const position of b2Interior.columns) {
+          box(at(position, height + 5.3), 2.1, 7.4, 2.1, "#e8e7df", 0, 1, false);
+          box(at(position, height + 1.65), 2.7, 0.55, 2.7, "#aebcb8", 0, 1, false);
+        }
+        for (const position of b2Interior.gates) {
+          box(at(position, height + 3.8), 1.15, 4.3, 4.4, "#aebbb9", 0, 1, false);
+          box(at(position, height + 6.05), 1.25, 0.3, 4.5, "#16879a", 0, 1, false);
+        }
+        for (const position of b2Interior.signs) {
+          box(at(position, height + 9), 8.5, 2.6, 0.55, "#254957", 0, 1, false);
+          box(at([position[0], position[1] + 0.32], height + 8.1), 8, 0.3, 0.12, "#24a1b3", 0, 1, false);
+        }
+        for (const position of b2Interior.tactile)
+          box(at(position, height + 1.65), 6.8, 0.18, 1.55, "#d9b64b", 0, 1, false);
+      }
       parent = previous;
       detail.visible = false;
       details.push(detail);

@@ -387,7 +387,10 @@ function ArchitecturalScene(props: SceneProps) {
   useFrame(() => {
     const model = modelRef.current;
     if (!model) return;
-    for (const detail of model.details) detail.visible = camera.zoom > 1.7;
+    for (const detail of model.details)
+      detail.visible =
+        camera.zoom > 1.7 ||
+        detail.userData.showOnFloor === current.current.activeLevel;
     const { selectedId, showLabels, contextMode, activeLevel } =
       current.current;
     const selection = getSelection(current.current.data, selectedId);

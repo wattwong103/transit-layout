@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { explorerData as data } from "../src/data/explorer";
+import { b2Interior } from "../src/data/interior";
 import {
   getSelection,
   getVisibleFeatures,
   getSpaceOpenings,
   placeBuildingLabels,
+  pointInPolygon,
 } from "../src/lib/explorer";
 import type { ExplorerDataset, ExplorerSpace } from "../src/types/explorer";
 
@@ -220,4 +222,44 @@ test("stair voids cut the upper floor and lift voids pass through intermediate f
     0,
     "Shaft outside a room must not create a corrupt hole",
   );
+});
+
+test("B2 interior decorations belong to the concourse and avoid connector openings", () => {
+  const room = data.spaces.find((space) => space.id === b2Interior.spaceId)!;
+  assert.equal(room.levelId, "B2");
+  const openings = getSpaceOpenings(data, room);
+  for (const position of [
+    ...b2Interior.columns,
+    ...b2Interior.gates,
+    ...b2Interior.signs,
+    ...b2Interior.tactile,
+  ]) {
+    assert.ok(pointInPolygon(position, room.polygon), `Decoration outside concourse: ${position}`);
+    assert.ok(
+      openings.every((hole) => !pointInPolygon(position, hole)),
+      `Decoration in connector opening: ${position}`,
+    );
+  }
+});
+
+test("B2 fixture corners stay on the floor and clear connector openings", () => {
+  const room = data.spaces.find((space) => space.id === b2Interior.spaceId)!;
+  const holes = getSpaceOpenings(data, room);
+  const fixtures = [
+    { positions: b2Interior.columns, width: 2.7, depth: 2.7 },
+    { positions: b2Interior.gates, width: 1.25, depth: 4.5 },
+    { positions: b2Interior.signs, width: 8.5, depth: 0.7 },
+    { positions: b2Interior.tactile, width: 6.8, depth: 1.55 },
+  ];
+  for (const { positions, width, depth } of fixtures) {
+    for (const [x, z] of positions) {
+      for (const dx of [-width / 2, width / 2]) {
+        for (const dz of [-depth / 2, depth / 2]) {
+          const corner = [x + dx, z + dz] as const;
+          assert.ok(pointInPolygon(corner, room.polygon));
+          assert.ok(holes.every((hole) => !pointInPolygon(corner, hole)));
+        }
+      }
+    }
+  }
 });
