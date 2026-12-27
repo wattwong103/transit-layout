@@ -135,6 +135,17 @@ export function title(s: Stop) {
   if (s.ref && prefix) return prefix + " " + s.ref.replaceAll(";", " / ");
   return s.name || s.ja || kinds[s.kind];
 }
+export function departureTitle(s: Stop) {
+  const label = title(s);
+  if (
+    s.kind !== "exit" ||
+    !s.name ||
+    s.name === "Station entrance" ||
+    label === s.name
+  )
+    return label;
+  return label + " · " + s.name;
+}
 type WalkKind = "walk" | "steps" | "lift" | "crossing" | "escalator";
 export type WalkSection = {
   path: number[];

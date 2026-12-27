@@ -144,7 +144,6 @@ def main():
     meta = json.loads((root / "src/data/districts.json").read_text())[district]
     network = json.loads((root / f"public/{district}-mobility.json").read_text())
     scene.name = meta["name"]
-    scene["buildings"] = "Tokyo Metropolitan Government / PLATEAU 2023, flat bases"
     scene["mobility"] = network["source"] + " · " + network["date"]
     scene["frame"] = str(network["origin"]) + " scaled Mercator, X east Y north, 12 m per display level"
     bpy.ops.import_scene.gltf(filepath=str(root / f"public/{district}-2023.glb"))
@@ -157,37 +156,35 @@ def main():
         buildings.objects.link(obj)
     if len(buildings.objects) != meta["buildings"]:
         raise ValueError("Unexpected building count")
-    if district == "shibuya":
-        scene["buildings"] = "Tokyo Metropolitan Government / PLATEAU 2023, EPSG:6697 height"
-        for obj in buildings.objects:
-            if "z0" in obj and not obj.get("elevated"):
-                obj.location.z += obj["z0"]
-                obj["elevated"] = True
-        streets = collection("PLATEAU | Streets")
-        bpy.ops.import_scene.gltf(filepath=str(root / "public/shibuya-streets.glb"))
-        for obj in list(scene.objects):
-            if not obj.get("key", "").startswith("street-"):
-                continue
-            for group in list(obj.users_collection):
-                group.objects.unlink(obj)
-            streets.objects.link(obj)
-            # Decals are often coplanar with the road. Keep raw coordinates
-            # editable and let the author toggle this display offset.
-            if obj["type"] in {"crossing", "marking", "tactile"}:
-                offset = obj.modifiers.new("Paint separation", "DISPLACE")
-                offset.direction = "Z"
-                offset.mid_level = 0
-                # Crossing vertices sit up to 62 mm below the road mesh.
-                offset.strength = 0.075 if obj["type"] == "crossing" else 0.012
-                obj.visible_shadow = False
-        if len(streets.objects) != 13:
-            raise ValueError("Unexpected street coverage")
+    scene["buildings"] = "Tokyo Metropolitan Government / PLATEAU 2023, EPSG:6697 height"
+    for obj in buildings.objects:
+        if "z0" in obj and not obj.get("elevated"):
+            obj.location.z += obj["z0"]
+            obj["elevated"] = True
+    streets = collection("PLATEAU | Streets")
+    bpy.ops.import_scene.gltf(filepath=str(root / f"public/{district}-streets.glb"))
+    for obj in list(scene.objects):
+        if not obj.get("key", "").startswith("street-"):
+            continue
+        for group in list(obj.users_collection):
+            group.objects.unlink(obj)
+        streets.objects.link(obj)
+        # Decals are often coplanar with the road. Keep raw coordinates
+        # editable and let the author toggle this display offset.
+        if obj["type"] in {"crossing", "marking", "tactile"}:
+            offset = obj.modifiers.new("Paint separation", "DISPLACE")
+            offset.direction = "Z"
+            offset.mid_level = 0
+            # Shibuya crossing vertices sit up to 62 mm below the road mesh.
+            offset.strength = 0.075 if obj["type"] == "crossing" else 0.012
+            obj.visible_shadow = False
+    if len(streets.objects) != (11 if district == "shinjuku" else 13):
+        raise ValueError("Unexpected street coverage")
     bpy.ops.object.select_all(action="DESELECT")
     transfers(network)
-    if district == "shibuya":
-        for group in scene.collection.children:
-            if group.name.startswith("OSM |"):
-                group.hide_viewport = group.hide_render = True
+    for group in scene.collection.children:
+        if group.name.startswith("OSM |"):
+            group.hide_viewport = group.hide_render = True
     for area in bpy.context.screen.areas:
         if area.type == "VIEW_3D":
             space = area.spaces.active

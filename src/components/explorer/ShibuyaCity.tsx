@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import districts from "@/data/districts.json";
 import { explorerData } from "@/data/explorer";
 import {
-  streetViews,
+  districtStreets,
   streetViewFor,
   streetPins,
   type StreetView,
@@ -19,6 +19,7 @@ import {
 import {
   filterStops,
   exitOptions,
+  departureTitle,
   approach,
   type Endpoint,
   walkFrom,
@@ -65,6 +66,7 @@ export default function ShibuyaCity({
   openStation,
 }: Props) {
   const district = districts[area];
+  const streetViews = districtStreets[area];
   const dataUrl = base + area + "-mobility.json";
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReturnType<typeof mountCity>>();
@@ -410,15 +412,12 @@ export default function ShibuyaCity({
               </summary>
               <p>
                 PLATEAU 2023 CityGML buildings use level of detail 2 with
-                illustrative colors.{" "}
-                {area === "shibuya"
-                  ? "LoD3 road surfaces use source elevations. Partial east-side street objects include bus stops, tactile paving and entrances. Check current signs."
-                  : "Buildings have flat bases. Street widths are illustrative."}
+                illustrative colors. LoD3 streets and buildings use source
+                elevations. Street details vary by district. Numbered pins use
+                independent OSM locations and can differ from the 2023
+                structures.
               </p>
-              <p>
-                The Shibuya diagram shows schematic connections. For current
-                routes, follow operator signs.
-              </p>
+              <p>For current routes and access, follow operator signs.</p>
             </details>
           </>
         ) : (
@@ -429,7 +428,7 @@ export default function ShibuyaCity({
                   ? "From " +
                     districts[origin.area].name +
                     " · " +
-                    title(origin.stop) +
+                    departureTitle(origin.stop) +
                     " · Choose destination"
                   : "Find a stop, exit or platform"}
               </label>
@@ -597,7 +596,7 @@ export default function ShibuyaCity({
           {((streetView && labels) || (!street && !section)) &&
             markers.map((s) => (
               <button
-                key={s.id}
+                key={(streetView ? "street-" : "") + s.id}
                 className="stop-pin"
                 data-stop={s.id}
                 data-kind={s.kind}
@@ -688,7 +687,7 @@ export default function ShibuyaCity({
           )}
           {street && model === "ready" && (
             <>
-              {area === "shibuya" && roads === "ready" && (
+              {roads === "ready" && (
                 <div className="city-options">
                   <label>
                     Street view
@@ -791,13 +790,11 @@ export default function ShibuyaCity({
               : map === "loading"
                 ? "Loading GSI map…"
                 : street
-                  ? area === "shibuya"
-                    ? roads === "ready"
-                      ? "489 buildings · LoD3 streets"
-                      : roads === "error"
-                        ? "Street detail unavailable"
-                        : "Loading streets…"
-                    : district.buildings + " buildings · Flat ground"
+                  ? roads === "ready"
+                    ? district.buildings + " buildings · LoD3 streets"
+                    : roads === "error"
+                      ? "Street detail unavailable"
+                      : "Loading streets…"
                   : mode === "map"
                     ? "North up · Check signs"
                     : "Levels separated for clarity"}

@@ -142,16 +142,29 @@ for (const [
       throw Error("Unexpected underground coverage in " + area);
   });
 }
-await detail("shibuya", "streets", streetModel, (nodes) => {
-  const layers = Object.fromEntries(
-    nodes.map(({ extras }) => [extras.type, extras.triangles]),
-  );
-  if (
-    nodes.length !== 13 ||
-    layers.bus !== 1068 ||
-    layers.entrance !== 2684 ||
-    layers.sidewalk !== 13978 ||
-    layers.crossing !== 3757
-  )
-    throw Error("Unexpected Shibuya street coverage");
-});
+const streetCoverage = {
+  shibuya: {
+    count: 13,
+    bus: 1068,
+    entrance: 2684,
+    sidewalk: 13978,
+    crossing: 3757,
+  },
+  tokyo: { count: 13, bus: 968, entrance: 1978, sidewalk: 6148, crossing: 661 },
+  shinjuku: { count: 11, bus: 0, entrance: 855, sidewalk: 9187, crossing: 894 },
+};
+for (const [area, expected] of Object.entries(streetCoverage)) {
+  await detail(area, "streets", streetModel, (nodes) => {
+    const layers = Object.fromEntries(
+      nodes.map(({ extras }) => [extras.type, extras.triangles]),
+    );
+    if (
+      nodes.length !== expected.count ||
+      (layers.bus ?? 0) !== expected.bus ||
+      layers.entrance !== expected.entrance ||
+      layers.sidewalk !== expected.sidewalk ||
+      layers.crossing !== expected.crossing
+    )
+      throw Error("Unexpected street coverage in " + area);
+  });
+}

@@ -1645,6 +1645,24 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.stop-pin:is([data-stem="up"], [data-stem="down"]) {
+  overflow: visible;
+}
+.stop-pin:is([data-stem="up"], [data-stem="down"])::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  left: calc(50% - 1px);
+  top: 100%;
+  width: 2px;
+  height: 21px;
+  background: var(--pin);
+  box-shadow: 0 0 0 1px #ffffffe0;
+}
+.stop-pin[data-stem="up"]::after {
+  top: auto;
+  bottom: 100%;
+}
 .stop-pin:hover,
 .stop-pin:focus-visible,
 .stop-pin[data-endpoint] {

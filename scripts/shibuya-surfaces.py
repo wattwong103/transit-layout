@@ -118,13 +118,34 @@ def underground():
     json.dump(batches, sys.stdout, separators=(",", ":"), allow_nan=False)
 
 
-STREET_TILES = {
+SHIBUYA_STREETS = {
     "53393585 tran": (431682759, 1028753, "b334679bd61192a6ebac496766421319349ef132012ecd6c03965d3cb3727c56"),
     "53393586 tran": (432711592, 1640293, "f22ad7390adb32147bbb7622e98d0f23e19b12bf6f737c46c73ed27a4c4adcd2"),
     "53393595 tran": (434850657, 1406383, "a1f5660ee4f7d95db8e36fe33b4708d5d5f32815f35936a11c1a41b4f6c900ec"),
     "53393596 tran": (436257120, 2592307, "49aa262555659a5eebbf8909c9718a19e7a97c4776f52307fb1dfb3ecc85991c"),
     "53393586 frn": (471239000, 1751804, "50fe1d1b8835f7efa3307059f296adc10ec3afd90f17342b87b8c518865467f4"),
     "53393596 frn": (473082124, 4943734, "7c7dfe4aa00f45b0427870c15b1161307396c022a6099ffd18bdd6ff9af783b9"),
+}
+
+
+STREET_TILES = {
+    "shibuya": SHIBUYA_STREETS,
+    "tokyo": {
+        "53394611 tran": (1899721303, 4467690, "75cc490adf30be4b00416f0e52b2a923c372415caaf5025691e270d30528e2b8"),
+        "53394621 tran": (1905034774, 4014318, "6741043184353c24e52b1c6c279e6cafb0c10bb5e5fd7b0973e9450a4758fd80"),
+        "53394611 frn": (974344372, 12022652, "6d59f7ef6ce2e36e41f0ab070c7208409b36d24bdd8925251b4f3291305774f2"),
+        "53394621 frn": (986517851, 2219051, "3ede995e67e420bf5f0707d98737d29655a10f31045019a5937c7e7c686105a3"),
+    },
+    "shinjuku": {
+        "53394525 tran": (757190628, 4272349, "66039580cb2b6854bf46203ff2de097e48f9d9a2ed0d82eca516b5cb52871bf5"),
+        "53394526 tran": (761463057, 1292339, "6c0ed105b29c9a34d9988378d4b8d260ad349bddc66ec60ce33473ed16eadcde"),
+        "53394535 tran": (763832076, 3786854, "440a0ad7a6b7e5e1aceb121c1e078269d96327161c6f0498a2b5d6ebb8619e07"),
+        "53394536 tran": (767619010, 2837691, "92a58d90d50dcad82439a61938333032c51fe41c52cb8631044f5b8e56898225"),
+        "53394525 frn": (18595926, 206765, "8954ab3f03b4af4c5aa1637a619fe6237f06847841619a8e909e5ebad73fea56"),
+        "53394526 frn": (19000230, 4992854, "753b9c5be94192ccd7cab1c16b422cbf6b27411a97455a291fee266a866e6714"),
+        "53394535 frn": (24011445, 341965, "60b5c4271b5c27d6b5ea49af89a8d1013cfc56abd5a1ac306c452956941f25ce"),
+        "53394536 frn": (24691648, 14984882, "1765e330edce1d3d88722b42edb10bef62f060b275040eefb784ea3ebad7460d"),
+    },
 }
 
 
@@ -138,7 +159,7 @@ def streets():
         "4900": "signal", "4200": "lamp", "2000": "barrier", "4800": "column",
     }
     vertices = {}
-    for name, source in STREET_TILES.items():
+    for name, source in STREET_TILES[AREA].items():
         data = extract(name, source)
         for _, feature in ET.iterparse(io.BytesIO(data), events=("end",)):
             tag = feature.tag.split("}")[-1]
@@ -160,7 +181,7 @@ def streets():
 
 
 def main():
-    if sys.argv[1:] == ["shibuya", "streets"]:
+    if sys.argv[2:] == ["streets"]:
         streets()
         return
     if sys.argv[2:] == ["underground"]:

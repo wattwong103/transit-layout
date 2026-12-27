@@ -8,6 +8,7 @@ import {
 } from "@/lib/boarding";
 import {
   kinds,
+  departureTitle,
   title,
   type Stop,
   type Walk,
@@ -246,7 +247,7 @@ export function Trip({
       <div aria-live="polite">
         <strong>
           {remote && remote + " · "}
-          {from && title(from)}
+          {from && departureTitle(from)}
           {from && " → "}
           {to ? title(to) : "Choose a destination"}
         </strong>
@@ -302,7 +303,7 @@ export function Trip({
               )}
               {suggestions.map(({ exit, metres, gap, stairs }) => (
                 <button key={exit.id} onClick={() => startAt(exit)}>
-                  <b>{title(exit)}</b>
+                  <b>{departureTitle(exit)}</b>
                   <span>
                     ~{metres} m{gap > 0 && " + " + gap + " m gap"}
                     {stairs && " · stairs/escalator"} →

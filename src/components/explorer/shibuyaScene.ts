@@ -15,7 +15,7 @@ import districts from "../../data/districts.json";
 import type { Network, Stop, Walk } from "../../lib/mobility";
 import { levelHeight, sectionLayer, transferLayer } from "./transferScene";
 import { networkFrame, type Point } from "../../lib/mobility";
-import type { StreetView } from "../../lib/streets";
+import { streetLabel, type StreetView } from "../../lib/streets";
 
 export type CityMode = "3d" | "top" | "map" | "transfer";
 export type CityStatus = "loading" | "ready" | "error";
@@ -42,12 +42,10 @@ function batchDistrict(source: T.Group, area: Area) {
   const city = new T.Group();
   const anchors = new Map<string, T.Vector3>();
   const batches = new Map<T.Material, T.BufferGeometry[]>();
-  if (area === "shibuya") {
-    for (const building of source.children) {
-      const elevation = building.userData.z0;
-      if (Number.isFinite(elevation) && !building.userData.elevated)
-        building.position.y += elevation;
-    }
+  for (const building of source.children) {
+    const elevation = building.userData.z0;
+    if (Number.isFinite(elevation) && !building.userData.elevated)
+      building.position.y += elevation;
   }
   source.updateMatrixWorld(true);
   for (const building of source.children) {
@@ -103,8 +101,8 @@ export function mountCity(
   const renderer = new T.WebGLRenderer({ antialias: true, canvas });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.shadowMap.enabled = true;
-  renderer.localClippingEnabled = area === "shibuya";
-  const streetCut = [new T.Plane(new T.Vector3(0, -1, 0), 22)];
+  renderer.localClippingEnabled = true;
+  const streetCut = [new T.Plane(new T.Vector3(0, -1, 0), 0)];
   const scene = new T.Scene();
   const background = new T.Scene();
   renderer.setClearColor("#f7f6f2");
@@ -169,6 +167,16 @@ export function mountCity(
       const width = label.dataset.ref
         ? Math.min(74, 18 + label.dataset.ref.length * 7)
         : 18;
+      if (streetView) {
+        const slot = streetLabel(x, y, width, w, h, used);
+        label.hidden = !slot;
+        if (!slot) continue;
+        used.push(slot);
+        label.style.left = slot.x + "px";
+        label.style.top = slot.y + "px";
+        label.dataset.stem = slot.y < y ? "down" : slot.y > y ? "up" : "";
+        continue;
+      }
       label.hidden =
         x < 5 ||
         x > w - 5 ||
@@ -363,6 +371,7 @@ export function mountCity(
       );
     }
     if (street) {
+      streetCut[0].constant = street.y + 5;
       controls.target.set(street.x, street.y, street.z);
       camera.position
         .set(plan ? 0 : 340, plan ? 1400 : 930, plan ? 0.18 : 840)
@@ -400,7 +409,7 @@ export function mountCity(
     if (!closed) onModel("error");
   });
   async function loadStreets() {
-    const res = await fetch(base + "shibuya-streets.glb", {
+    const res = await fetch(base + area + "-streets.glb", {
       signal: abort.signal,
     });
     if (!res.ok) throw Error("Street detail unavailable");
@@ -427,10 +436,9 @@ export function mountCity(
     style();
     onStreets("ready");
   }
-  if (area === "shibuya")
-    loadStreets().catch(() => {
-      if (!closed) onStreets("error");
-    });
+  loadStreets().catch(() => {
+    if (!closed) onStreets("error");
+  });
 
   let start: PointerEvent | undefined;
   function down(event: PointerEvent) {

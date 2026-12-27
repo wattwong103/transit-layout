@@ -81,6 +81,62 @@ test("street pins prioritize the trip and exclude underground-only and distant p
     [bay, exit],
   );
 });
+import { streetLabel } from "../src/lib/streets";
+test("closely spaced coach bay labels stay available without moving their anchor points", () => {
+  const placed: { x: number; y: number; w: number }[] = [];
+  for (let i = 0; i < 9; i++) {
+    const x = 248 - 17 * i,
+      y = 218 + 12 * i;
+    const label = streetLabel(x, y, 25, 360, 700, placed);
+    assert.ok(label);
+    assert.equal(label.x, x);
+    assert.ok(Math.abs(label.y - y) <= 32);
+    assert.ok(
+      !placed.some(
+        (p) => Math.abs(p.x - x) < 28 && Math.abs(p.y - label.y) < 25,
+      ),
+    );
+    placed.push(label);
+  }
+  assert.equal(streetLabel(-1, 250, 25, 360, 700, placed), null);
+});
+
+test("district street views separate surface bays from underground coaches and upper decks", () => {
+  const jr = {
+    ...stop(0, "coach"),
+    ja: "東京駅八重洲口",
+    ref: "5",
+    x: 93,
+    z: 154,
+    levels: [],
+  };
+  assert.equal(streetViewFor("tokyo", jr)?.id, "yaesu");
+  assert.equal(streetViewFor("shibuya", jr), undefined);
+  const below = { ...jr, levels: [-2], ref: "B11" };
+  assert.equal(streetViewFor("tokyo", below), undefined);
+  assert.deepEqual(streetPins(streetViewFor("tokyo", jr)!, [below, jr], null), [
+    jr,
+  ]);
+  const west = { ...stop(0, "bus"), ref: "21", x: -163, z: -97 };
+  assert.equal(streetViewFor("shinjuku", west)?.id, "west");
+  assert.equal(streetViewFor("shinjuku", { ...west, levels: [3] }), undefined);
+  assert.equal(
+    streetViewFor("shinjuku", {
+      ...west,
+      ref: "A1",
+      kind: "coach",
+      levels: [3],
+      x: 2,
+      z: 147,
+    }),
+    undefined,
+  );
+  assert.equal(
+    streetViewFor("shinjuku", { ...stop(0), ref: "P", x: 96, z: -203 })?.id,
+    "north-east",
+  );
+});
+
 test("street view links are restricted to the Shibuya east-side survey and matching references", () => {
   const east = {
     ...stop(1, "bus"),
@@ -708,6 +764,7 @@ test("B2 fixture corners stay on the floor and clear connector openings", () => 
 
 import {
   findWalk,
+  departureTitle,
   exitOptions,
   walkFrom,
   type Network,
@@ -833,6 +890,20 @@ test("one search from a start reports only reachable destinations, with optional
     null,
   );
 });
+test("exit suggestions distinguish numbered entrances using the line or station name", () => {
+  const entry = { ...stop(0), name: "Keiyo Line Entrance", ref: "1" };
+  assert.equal(departureTitle(entry), "Exit 1 · Keiyo Line Entrance");
+  assert.equal(departureTitle({ ...entry, name: "Exit 1" }), "Exit 1");
+  assert.equal(
+    departureTitle({ ...entry, name: "Station entrance" }),
+    "Exit 1",
+  );
+  assert.equal(
+    departureTitle({ ...entry, name: "Hachiko Exit", ref: "" }),
+    "Hachiko Exit",
+  );
+});
+
 test("exit suggestions run toward the chosen bay and respect one-way paths and stairs", () => {
   const exits = [stop(0), stop(1), stop(2), stop(3)];
   const dest = { ...stop(4, "bus"), z: 26 };

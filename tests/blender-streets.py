@@ -1,12 +1,15 @@
-"""Run in Blender on the saved Shibuya district scene, before manual editing."""
+"""Run in Blender on a saved district scene, before manual editing."""
 
 import bpy
 
 streets = bpy.data.collections["PLATEAU | Streets"]
-assert len(streets.objects) == 13
-assert len([o for o in bpy.data.objects if o.get("elevated")]) == 489
+name = bpy.context.scene.name
+layers, buildings = {"Shibuya": (13, 489), "Tokyo": (13, 175), "Shinjuku": (11, 436)}[name]
+assert len(streets.objects) == layers
+assert len([o for o in bpy.data.objects if o.get("elevated")]) == buildings
 # Blender merges identical indexed faces on import.
-assert sum(len(o.data.polygons) for o in streets.objects) == 73226
+if name == "Shibuya":
+    assert sum(len(o.data.polygons) for o in streets.objects) == 73226
 paint = set()
 for obj in streets.objects:
     modifier = obj.modifiers.get("Paint separation")
@@ -22,4 +25,4 @@ for obj in streets.objects:
     else:
         assert modifier is None
 assert len(paint) == 3
-print("Verified Shibuya buildings, street surfaces and paint separation")
+print("Verified", name, "buildings, street surfaces and paint separation")
