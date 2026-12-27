@@ -83,6 +83,8 @@ blender --background --factory-startup --python-exit-code 1 --python scripts/ble
 
 The first command opens Shibuya buildings at source elevations with a separate **PLATEAU | Streets** collection. Enable the OSM collections to inspect transfers at their illustrative levels. Keep the `elevated` property when exporting raised buildings so the viewer applies the height only once.
 
+Blender's reversible **Paint separation** modifiers raise crossing paint by 75 mm and other markings and tactile lines by 12 mm for display. Turn them off before measuring source heights. The web viewer uses polygon offset. To check the saved Shibuya scene before editing, run `blender --background --factory-startup --python-exit-code 1 ~/work/shibuya-study.blend --python tests/blender-streets.py` with Blender 5.3.1.
+
 The second command creates a separate editable LoD4 model with one collection per feature type. Floors and fixtures are visible on opening. Enable the wall, ceiling and shell collections in the Outliner to inspect the enclosure.
 
 The third command opens the larger underground network as 12 meshes grouped by source room and feature type. It uses only the interior surfaces, with doors and windows extracted separately from walls.

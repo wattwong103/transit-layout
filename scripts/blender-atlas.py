@@ -167,6 +167,15 @@ def main():
             for group in list(obj.users_collection):
                 group.objects.unlink(obj)
             streets.objects.link(obj)
+            # Decals are often coplanar with the road. Keep raw coordinates
+            # editable and let the author toggle this display offset.
+            if obj["type"] in {"crossing", "marking", "tactile"}:
+                offset = obj.modifiers.new("Paint separation", "DISPLACE")
+                offset.direction = "Z"
+                offset.mid_level = 0
+                # Crossing vertices sit up to 62 mm below the road mesh.
+                offset.strength = 0.075 if obj["type"] == "crossing" else 0.012
+                obj.visible_shadow = False
         if len(streets.objects) != 13:
             raise ValueError("Unexpected street coverage")
     bpy.ops.object.select_all(action="DESELECT")
