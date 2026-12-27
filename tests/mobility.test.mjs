@@ -27,6 +27,23 @@ const walk = path(10, [a, b], { highway: "footway" });
 const bay = (id, x, z, level) =>
   point(id, x, z, { highway: "bus_stop", local_ref: String(id), level });
 
+test("Hachiko bay 29 is a local shuttle, Mark City is a coach terminal", () => {
+  const data = make(
+    point(1, 3, 7, {
+      highway: "bus_stop",
+      name: "渋谷駅ハチ公口",
+      local_ref: "29",
+      operator: "富士急バス",
+    }),
+    point(2, 5, 6, { amenity: "bus_station", name: "渋谷マークシティ" }),
+  );
+  assert.equal(data.stops.find((s) => s.ref === "29").kind, "bus");
+  assert.equal(
+    data.stops.find((s) => s.ja === "渋谷マークシティ").kind,
+    "coach",
+  );
+});
+
 test("alighting hints survive without publishing freeform map notes", () => {
   const stops = make(
     ...["降車専用", "降車專用", "General stop"].map((note, i) =>

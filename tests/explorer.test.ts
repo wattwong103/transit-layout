@@ -115,6 +115,37 @@ test("platform searches distinguish stations, operators and paired tracks", () =
   assert.match(platform("way/661300620", "3").name, /Otemachi/);
 });
 
+test("Shibuya terminal bays and local shuttles keep distinct destinations", () => {
+  const mark = boardingGuide({
+    ...stop(2, "coach"),
+    id: "node/2619511165",
+    ref: "",
+    access: [],
+  });
+  for (const term of [
+    "河口湖",
+    "Kawaguchiko",
+    "Kisarazu",
+    "Narita",
+    "Haneda",
+    "bay 91",
+    "bay 92",
+  ]) {
+    assert.deepEqual(filterStops([mark], "coach", term, null), [mark]);
+  }
+  assert.match(mark.routes!, /91.*Kawaguchiko.*92.*Narita/);
+  assert.deepEqual(mark.access, []);
+  assert.equal(
+    boardingGuide({ ...mark, ref: "93", routes: undefined }).routes,
+    undefined,
+  );
+  const bus = (id: string, ref: string) =>
+    boardingGuide({ ...stop(0, "bus"), id: "node/" + id, ref });
+  assert.match(bus("2850364795", "3").destination!, /Chofu/);
+  assert.match(bus("12538875588", "29").destination!, /Owada/);
+  assert.equal(bus("12538875588", "30").destination, undefined);
+});
+
 test("a destination finds the right Shibuya bay without changing unrelated or renumbered stops", () => {
   const bay = {
     ...stop(1, "bus"),
@@ -662,6 +693,7 @@ test("B2 fixture corners stay on the floor and clear connector openings", () => 
 
 import {
   findWalk,
+  exitOptions,
   walkFrom,
   type Network,
   type Stop,
@@ -786,6 +818,33 @@ test("one search from a start reports only reachable destinations, with optional
     null,
   );
 });
+test("exit suggestions run toward the chosen bay and respect one-way paths and stairs", () => {
+  const exits = [stop(0), stop(1), stop(2), stop(3)];
+  const dest = { ...stop(4, "bus"), z: 26 };
+  const options = exitOptions(network, [...exits, dest], dest, false);
+  assert.deepEqual(
+    options.map((o) => o.exit.id),
+    ["node/2", "node/1", "node/0"],
+  );
+  assert.deepEqual(
+    options.map((o) => o.metres),
+    [17, 23, 43],
+  );
+  assert.deepEqual(
+    options.map((o) => o.gap),
+    [3, 3, 3],
+  );
+  assert.deepEqual(
+    exitOptions(network, exits, dest, true).map((o) => o.exit.id),
+    ["node/2"],
+  );
+  assert.deepEqual(exitOptions(network, [stop(4)], stop(0, "bus"), false), []);
+  assert.deepEqual(
+    exitOptions(network, exits, { ...dest, access: [] }, false),
+    [],
+  );
+});
+
 test("find exits and buses by full-width code, name or local floor", () => {
   const stops = [stop(1), stop(2, "bus")];
   assert.deepEqual(filterStops(stops, "bus", "Ｂ２", null), [stops[1]]);

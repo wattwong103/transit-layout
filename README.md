@@ -17,6 +17,12 @@ In **Transfers**, try **Platform 2**, **Yamanote**, **山手線** or **Keiyo Mai
 
 Try **Bay 5** for an exact bay match. **Shimbashi** or **新橋** finds east bays 51, 58 and 59 with their different via points. Selected destinations for 27 Shibuya stops were checked in December 2026 against [Tokyu](https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240084), [Keio](https://transfer.navitime.biz/bus-navi/pc/diagram/BusAboardMap?stCode=00018469) and [Toei](https://www.kotsu.metro.tokyo.jp/bus/noriba/shibuya.html). These hints depend on both the OSM ID and the matching stop number. At Tokyo Station check the terminal on the ticket first. The [JR terminal at Yaesu South](https://www.jrbuskanto.co.jp/jwp/bus_stop/tokyo) and [underground A and B](https://bt-tokyoyaesu.com/floormap/) have separate boarding areas.
 
+### Start with a destination
+
+Select a bus stop, coach bay, taxi stand, parking facility or platform before choosing a start. Open **Walk from an exit** for up to three exit options, sorted by horizontal walk distance plus any endpoint gaps. The search follows the network backwards so directed paths lead toward the destination. Choosing an exit calculates the forward trip. This comparison starts at the exit. It cannot establish how to reach it from inside the station.
+
+Shibuya also includes the [Odakyu departures at bay 3](https://transfer.navitime.biz/odakyubus/pc/diagram/BusAboardMap?stCode=00070333) and the [Owada shuttle at bay 29](https://shibu-cul.jp/access). Check the shuttle calendar for holiday suspensions. Search for **河口湖** or **Kawaguchiko** to see the [Mark City 5F assignments](https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240143). Use **Getting to Mark City 5F** for the [operator's approach guidance](https://www.tokyubus.co.jp/airport/terminal/pdf/smc_guide_jp.pdf). [Fukuras bay 9](https://www.tokyubus.co.jp/airport/easylim-shibuya.html) and Mark City bay 92 are separate airport departure points.
+
 ## Shibuya streets
 
 In **3D city** or **Top**, use **Street view** to inspect the east bays, Meiji-dori, exits B2 and B3, bays 71 and 72 or the Scramble area. The close views cut through buildings at 22 m source elevation. Choose **Overview** to restore the skyline. Rust pins indicate numbered bus stops and teal pins indicate exits. Select a pin to see its transfer details. Bays 52, 53, 56, 58, 71 and 72 also offer **Street detail** from a trip.

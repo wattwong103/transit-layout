@@ -1710,6 +1710,39 @@ button {
   margin-top: 5px;
   color: #58534d;
 }
+.trip-options {
+  margin-top: 8px;
+  border-block: 1px solid var(--line);
+  padding: 8px 0;
+}
+.trip-options summary {
+  cursor: pointer;
+  color: var(--teal);
+  font-weight: 700;
+}
+.trip-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  accent-color: var(--rust);
+}
+.trip-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  color: var(--teal);
+  padding: 10px 6px;
+  border-radius: 4px;
+  background: #eef5f2;
+  margin-top: 5px;
+}
+.trip-options button:hover {
+  background: #dceee7;
+}
 .trip-actions {
   display: flex;
   align-items: center;

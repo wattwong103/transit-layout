@@ -1,12 +1,18 @@
 import type { Area } from "@/lib/shibuya";
 import { platformGuide } from "@/lib/platforms";
-import { boardingGuide, tokyu as bays, keio } from "@/lib/boarding";
+import {
+  boardingGuide,
+  tokyu as bays,
+  keio,
+  markTerminal,
+} from "@/lib/boarding";
 import {
   kinds,
   title,
   type Stop,
   type Walk,
   type WalkSection,
+  type ExitOption,
 } from "@/lib/mobility";
 import type { ReactNode } from "react";
 
@@ -34,6 +40,7 @@ const guides: Record<Area, string[][]> = {
       "https://www.tokyubus.co.jp/route/routemap/digital/pdf/jp_01_shibuya.pdf",
     ],
     ["Haneda", airport],
+    ["Narita", "https://www.tokyubus.co.jp/airport/easylim-shibuya.html"],
     ["Mark City", mark],
     ["Kusatsu", kusatsu],
   ],
@@ -80,23 +87,12 @@ export function withGuide(s: Stop): Stop {
       note: "Legacy exit number · Check current signs",
       guide: "https://www.tokyometro.jp/station/shibuya/index.html",
     };
-  if (s.id === "node/2619511165")
-    return {
-      ...s,
-      name: "Mark City",
-      ref: "91;92",
-      keywords: "草津 羽田空港",
-      routes: "Bay 91 Kusatsu · Bay 92 Haneda",
-      note: "From A5b follow Mark City signs to 5F. Terminal pin only",
-      guide: mark,
-      signed: "5F",
-    };
-  if (s.id === "node/8007279055")
+  if (s.id === "node/8007279055" && s.ref === "9")
     return {
       ...s,
       name: "Shibuya Fukuras · Haneda / Narita",
       keywords: "羽田空港 成田空港",
-      note: "Fukuras · 1F",
+      note: "Fukuras · 1F · Check airport and ticket",
       guide: airport,
       signed: "1F",
       kind: "coach",
@@ -150,6 +146,8 @@ function directions(to: Stop, from: Stop | null, mode: string) {
   return "https://www.google.com/maps/dir/?" + params.toString();
 }
 export function Trip({
+  suggestions,
+  startAt,
   streetDetail,
   avoidStairs,
   toggleStairs,
@@ -165,6 +163,8 @@ export function Trip({
   choose,
   diagram,
 }: {
+  suggestions?: ExitOption[];
+  startAt: (exit: Stop) => void;
   remote?: string;
   from: Stop | null;
   to: Stop | null;
@@ -260,6 +260,57 @@ export function Trip({
           <p>
             {s.note} {s.guide && <Link url={s.guide}>Guide</Link>}
           </p>
+        )}
+        {to?.id === markTerminal && to.ref === "91;92" ? (
+          <details className="trip-options">
+            <summary>Getting to Mark City 5F</summary>
+            <p>
+              From underground, take A5b to East Mall 1F. From JR Central or the
+              Ginza Line, follow signs for the Inokashira Line to the 2F link.
+            </p>
+            <p>
+              East lift 5 stops at 4F. Change to the escalator for 5F. West lift
+              6 reaches 5F directly, with steps on the 1F approach.
+            </p>
+            <p>
+              Outside mall hours, follow the exterior signs for west lift 6.
+              Confirm access on site. <Link url={mark}>Tokyu access map</Link>
+            </p>
+          </details>
+        ) : (
+          suggestions && (
+            <details className="trip-options">
+              <summary>Walk from an exit</summary>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={avoidStairs}
+                  onChange={toggleStairs}
+                />
+                Skip mapped stairs and escalators
+              </label>
+              {suggestions.length ? (
+                <p>
+                  Nearby mapped walks. Check which exit you can reach. Gaps can
+                  contain barriers.
+                </p>
+              ) : (
+                <p>
+                  No matching walk from a mapped exit. Check signs and operator
+                  maps.
+                </p>
+              )}
+              {suggestions.map(({ exit, metres, gap, stairs }) => (
+                <button key={exit.id} onClick={() => startAt(exit)}>
+                  <b>{title(exit)}</b>
+                  <span>
+                    ~{metres} m{gap > 0 && " + " + gap + " m gap"}
+                    {stairs && " · stairs/escalator"} →
+                  </span>
+                </button>
+              ))}
+            </details>
+          )
         )}
         {from && !to && (
           <p>Pick another place here or switch stations above.</p>

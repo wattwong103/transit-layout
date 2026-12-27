@@ -1,7 +1,7 @@
 // Keep OSM-derived data in a separate downloadable database (ODbL).
 const rad = Math.PI / 180;
 const round = (n) => Math.round(n * 100) / 100;
-export const formatVersion = 5;
+export const formatVersion = 6;
 const isWalkable = (kind) =>
   ["walk", "steps", "crossing", "escalator"].includes(kind);
 function levels(t) {
@@ -23,8 +23,7 @@ function category(t) {
     const text = [t.name, t["name:en"], t.operator, t.alt_name].join(" ");
     return /バスタ新宿|バスターミナル東京八重洲|渋谷マークシティ|東京駅八重洲南口|高速バス|Expressway|Kajibashi Bus Terminal|ジェイアールバス関東|Intercity Buses/i.test(
       text,
-    ) ||
-      (t.name === "渋谷駅ハチ公口" && t.local_ref === "29")
+    )
       ? "coach"
       : "bus";
   }

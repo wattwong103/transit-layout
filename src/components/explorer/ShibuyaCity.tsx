@@ -18,6 +18,7 @@ import {
 } from "@/lib/shibuya";
 import {
   filterStops,
+  exitOptions,
   approach,
   type Endpoint,
   walkFrom,
@@ -95,6 +96,17 @@ export default function ShibuyaCity({
   const link = place && stationLink(explorerData, place);
   const street = mode === "3d" || mode === "top";
   const stopList = useMemo(() => net?.stops.map(withGuide) ?? [], [net]);
+  const suggestions = useMemo(
+    () =>
+      net &&
+      to &&
+      !origin &&
+      !street &&
+      ["bus", "coach", "taxi", "car", "bike", "platform"].includes(to.kind)
+        ? exitOptions(net, stopList, to, avoidStairs).slice(0, 3)
+        : undefined,
+    [net, to, origin, street, stopList, avoidStairs],
+  );
   const walks = useMemo(
     () => (net && from ? walkFrom(net, from, avoidStairs) : null),
     [net, from, avoidStairs],
@@ -724,6 +736,13 @@ export default function ShibuyaCity({
           {!street &&
             (origin || to ? (
               <Trip
+                key={to?.id}
+                suggestions={suggestions}
+                startAt={(s) => {
+                  setLevel(null);
+                  setFrom(s);
+                  closePanel();
+                }}
                 streetDetail={
                   bayView && roads === "ready"
                     ? () => inspectStreet(bayView)

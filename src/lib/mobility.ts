@@ -214,6 +214,54 @@ export function findWalk(net: Network, from: Stop, to: Stop): Walk | null {
 // Compute one shortest-path tree per origin. Searching and switching
 // destinations can then reuse it without traversing the district again.
 export function walkFrom(net: Network, from: Stop, avoidStairs = false) {
+  return walkTree(net, from, avoidStairs, false);
+}
+
+export type ExitOption = {
+  exit: Stop;
+  metres: number;
+  gap: number;
+  stairs: boolean;
+};
+
+// Search backwards once from the destination, reversing directed edges too.
+// The displayed trip is always recalculated forwards from the chosen exit.
+export function exitOptions(
+  net: Network,
+  stops: Stop[],
+  target: Stop,
+  avoidStairs: boolean,
+): ExitOption[] {
+  if (!target.access.length) return [];
+  const tree = walkTree(net, target, avoidStairs, true);
+  const options: ExitOption[] = [];
+  for (const exit of stops) {
+    if (
+      exit.kind !== "exit" ||
+      (!exit.ref && (!exit.name || exit.name === "Station entrance")) ||
+      exit.id === "node/1681588685" ||
+      exit.id === "node/12336491231"
+    )
+      continue;
+    const route = tree.route(exit);
+    if (route)
+      options.push({
+        exit,
+        metres: route.metres,
+        gap: route.gaps[0] + route.gaps[1],
+        stairs:
+          route.steps || route.sections.some((s) => s.kind === "escalator"),
+      });
+  }
+  return options.sort((a, b) => a.metres + a.gap - (b.metres + b.gap));
+}
+
+function walkTree(
+  net: Network,
+  from: Stop,
+  avoidStairs: boolean,
+  reverse: boolean,
+) {
   const links = new Map<number, Array<[number, number, WalkKind]>>();
   function add(i: number, j: number, kind: WalkKind) {
     const [x, z, l] = net.nodes[i],
@@ -231,9 +279,10 @@ export function walkFrom(net: Network, from: Stop, avoidStairs = false) {
       kind === "passage"
     )
       continue;
+    const direction = reverse ? -dir : dir;
     for (let i = 1; i < ids.length; i++) {
-      if (dir >= 0) add(ids[i - 1], ids[i], kind);
-      if (dir <= 0) add(ids[i], ids[i - 1], kind);
+      if (direction >= 0) add(ids[i - 1], ids[i], kind);
+      if (direction <= 0) add(ids[i], ids[i - 1], kind);
     }
   }
   const distance = new Map<number, number>();

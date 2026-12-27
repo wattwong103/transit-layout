@@ -7,6 +7,9 @@ export const keio =
 const toei = "https://www.kotsu.metro.tokyo.jp/bus/noriba/shibuya.html";
 const yaesu = "https://bt-tokyoyaesu.com/floormap/";
 const jr = "https://www.jrbuskanto.co.jp/jwp/bus_stop/tokyo";
+export const markBays =
+  "https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240143";
+export const markTerminal = "node/2619511165";
 
 // Selected destinations in operator guides, checked December 2026. Require
 // the OSM stop ID and bay number together to guard against renumbering.
@@ -21,6 +24,20 @@ const shibuya: Record<string, Boarding> = {
   "node/3157120118": ["0", "West", keio, "Asagaya", "阿佐ヶ谷"],
   "node/10648289049": ["1", "West", keio, "Shinjuku West", "新宿駅西口"],
   "node/2855021443": ["2", "West", keio, "Sasazuka / Ohara", "笹塚 大原"],
+  "node/2850364795": [
+    "3",
+    "West",
+    "https://transfer.navitime.biz/odakyubus/pc/diagram/BusAboardMap?stCode=00070333",
+    "Chofu / Umegaoka / Kyodo",
+    "調布駅南口 梅ヶ丘駅 経堂駅",
+  ],
+  "node/12538875588": [
+    "29",
+    "Hachiko",
+    "https://shibu-cul.jp/access",
+    "Owada cultural center shuttle",
+    "大和田シャトル 文化総合センター大和田",
+  ],
   "node/2850364794": ["4", "West", tokyu, "Seijogakuen-mae", "成城学園前"],
   "node/2676511815": [
     "5",
@@ -144,6 +161,18 @@ export function boardingGuide(stop: Stop): Stop {
       note: "Mapped for alighting · Check before boarding",
     };
   if (stop.kind === "coach") {
+    if (stop.id === markTerminal && !stop.ref)
+      return {
+        ...stop,
+        name: "Mark City",
+        ref: "91;92",
+        keywords:
+          "草津 温泉 軽井沢 富士急ハイランド 河口湖 富士山駅 木更津 羽田空港 成田空港 Karuizawa Fuji-Q Mt Fuji",
+        routes: "91 Kusatsu / Kawaguchiko · 92 Haneda / Narita / Kisarazu",
+        note: "5F terminal pin only · Check ticket and departure board",
+        guide: markBays,
+        signed: "5F",
+      };
     if (stop.ja === "東京駅八重洲口" && /^[1-9]$/.test(stop.ref))
       return { ...stop, note: "JR coaches · Yaesu South Gate", guide: jr };
     const terminal = /^バスターミナル東京八重洲 地下([AB])$/.exec(stop.ja)?.[1];

@@ -62,6 +62,18 @@ for (const area of Object.keys(districts)) {
         }
       }
       assert.ok(connected > 0);
+      for (const stop of stops.filter((s) =>
+        ["bus", "coach", "taxi"].includes(s.kind),
+      )) {
+        const suggestions = mobility.exitOptions(net, exits, stop, false);
+        for (const option of suggestions.slice(0, 3)) {
+          const forward = mobility.findWalk(net, option.exit, stop);
+          assert.ok(
+            forward,
+            "Exit suggestion must work in the forward direction",
+          );
+        }
+      }
       t.diagnostic(
         `${net.date} · ${connected}/${exits.length * stops.length} pairs with paths · ${noStairs} without mapped stairs or escalators · ${missing.size} bus/coach records without a walk from any exit`,
       );
