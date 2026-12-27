@@ -137,6 +137,12 @@ const shibuya: Record<string, Boarding> = {
   ],
 };
 export function boardingGuide(stop: Stop): Stop {
+  if (stop.dropOff)
+    return {
+      ...stop,
+      keywords: "降車専用 drop off",
+      note: "Mapped for alighting · Check before boarding",
+    };
   if (stop.kind === "coach") {
     if (stop.ja === "東京駅八重洲口" && /^[1-9]$/.test(stop.ref))
       return { ...stop, note: "JR coaches · Yaesu South Gate", guide: jr };

@@ -6,7 +6,7 @@
 
 1. Open **Transfers** for an exploded 3D view or **Map** for a north-up plan. Teal paths show walkways. Orange indicates stairs and yellow marks rail platforms. The display separates levels vertically for clarity.
 2. Choose a pin or search the directory. On a phone, use **Search**. Try Hachiko Exit, A8, Yamanote, Mark City or a bus number. Change the category to view only local buses, highway buses, trains, taxi stands, car facilities, gates, lifts or cycle parking.
-3. Select **Start here** and choose an endpoint. The pink line follows mapped paths. Labels A and B mark the endpoints. The distance covers the mapped walk and excludes any reported gaps. **Reverse** recomputes the route in the other direction.
+3. Select **Start here** and choose an endpoint. **With walk preview** filters the directory to places connected by mapped paths. **Skip stairs** excludes mapped steps and escalators. Barriers or unmapped stairs can still exist. The pink line follows mapped paths. Labels A and B mark the endpoints. The distance covers the mapped walk and excludes any reported gaps. **Trace walk** focuses on each section in order, with a dot at its end. Headings use eight compass directions. **Reverse** recomputes the route in the other direction.
 4. Switch stations after selecting a start to plan a trip between districts. **Walk**, **Transit** and **Drive** pass the selected coordinates to Google Maps. Driving directions to a marker do not imply permission to park or drop off there.
 
 Use operator maps and local signs for current boarding assignments, restricted areas and accessible routes. Coverage includes nearby stops and duplicate or legacy map records. The public map can be incomplete or outdated. There are no live departures or closure feeds.
@@ -37,12 +37,15 @@ npm test
 npm run lint
 npx tsc --noEmit
 npm run build
+npm run test:routes
 npm run preview -- 3101
 ```
 
 Open [the production preview](http://127.0.0.1:3101/transit-layout/). For hot reload use `npm run dev` and [localhost:3000](http://localhost:3000). The Pages workflow publishes the static `out/` directory from main. Model and transfer files are generated locally under ignored paths in `public/`. Only the selected district loads into the browser.
 
 ## Source data and display limits
+
+The optional `test:routes` command uses the local extracts to check every exit against every non-exit record in its district. It reports connected pairs, the subset that excludes marked steps and escalators, and bus records without a route from any exit. These counts describe the map snapshot. They cannot verify physical access. Directional escalators appear in purple. Conveyors with unclear direction remain outside the routing graph. Crossings can be traversed but are excluded when estimating an approach to a stop. Pins marked for alighting remain available as meeting points.
 
 - Adapted from Tokyo Metropolitan Government / Project PLATEAU 2023 CityGML for [Shibuya](https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2023), [Chiyoda](https://www.geospatial.jp/ckan/dataset/plateau-13101-chiyoda-ku-2023) and [Shinjuku](https://www.geospatial.jp/ckan/dataset/plateau-13104-shinjuku-ku-2023). See [PLATEAU use terms](https://www.mlit.go.jp/plateau/site-policy/). The build requests compressed byte ranges from the archives, checks each extracted file against its SHA-256 digest and triangulates building surfaces. The three samples contain 489, 175 and 436 buildings. Footprint bounding-box centers must lie within 320 m east or west and 270 m north or south of each origin. Building bases are flattened, with source elevations kept in `z0`. Colors, shadows and street widths are illustrative.
 - [GSI pale map tiles / 地理院タイル](https://maps.gsi.go.jp/development/ichiran.html) load live at zoom 17 in the districts and 18 in the passage locator. A tile outage leaves the geometry usable. Coordinates use Web Mercator relative to each origin, scaled by the cosine of its latitude. The web model uses X east, Y up and Z south.

@@ -52,6 +52,8 @@ export function transferLayer(
   }
   const lineStyle = {
     walk: [2.2, "#299186", 0.3],
+    crossing: [2.8, "#176b6e", 0.32],
+    escalator: [2.6, "#89509b", 0.55],
     passage: [1.8, "#91a5a1", 0.22],
     steps: [2.6, "#ce703d", 0.55],
     road: [6, "#d5cec3", 0.02],
@@ -75,7 +77,7 @@ export function transferLayer(
       width,
       color,
       h,
-      type === "wall" ? 3 : type === "steps" ? 0.6 : 0,
+      type === "wall" ? 3 : type === "steps" || type === "escalator" ? 0.6 : 0,
     );
   }
   if (!street) {
@@ -150,5 +152,39 @@ export function transferLayer(
     if (highlight) mesh.renderOrder = color === "#ffffff" ? 5 : 6;
     group.add(mesh);
   });
+  return group;
+}
+
+// A vertical lift edge has zero width in plan. Keep both its shaft and
+// the arrival dot visible when inspecting the segment in 3D.
+export function sectionLayer(path: Point[]) {
+  const group = new T.Group();
+  const material = new T.MeshBasicMaterial({
+    color: "#153f53",
+    depthTest: false,
+    transparent: true,
+  });
+  const points = path.map(
+    ([x, z, l]) => new T.Vector3(x, l * levelHeight + 1.3, z),
+  );
+  const up = new T.Vector3(0, 1, 0);
+  points.forEach((p, i) => {
+    const previous = points[i - 1];
+    if (!previous) return;
+    const delta = p.clone().sub(previous);
+    if (!delta.lengthSq()) return;
+    const line = new T.Mesh(
+      new T.CylinderGeometry(1.1, 1.1, delta.length(), 8),
+      material,
+    );
+    line.position.lerpVectors(previous, p, 0.5);
+    line.quaternion.setFromUnitVectors(up, delta.normalize());
+    line.renderOrder = 7;
+    group.add(line);
+  });
+  const end = new T.Mesh(new T.SphereGeometry(2.1, 12, 8), material);
+  end.position.copy(points[points.length - 1]);
+  end.renderOrder = 8;
+  group.add(end);
   return group;
 }

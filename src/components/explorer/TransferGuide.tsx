@@ -1,6 +1,12 @@
 import type { Area } from "@/lib/shibuya";
 import { boardingGuide, tokyu as bays, keio } from "@/lib/boarding";
-import { kinds, title, type Stop, type Walk } from "@/lib/mobility";
+import {
+  kinds,
+  title,
+  type Stop,
+  type Walk,
+  type WalkSection,
+} from "@/lib/mobility";
 import type { ReactNode } from "react";
 
 const airport = "https://www.tokyubus.co.jp/airport/de-shibuyamark.html";
@@ -79,6 +85,7 @@ const shibuyaLines: Record<string, string> = {
   "way/664411289": "Toyoko · Fukutoshin",
 };
 export function withGuide(s: Stop): Stop {
+  if (s.dropOff) return boardingGuide(s);
   if (s.kind === "platform" && shibuyaLines[s.id])
     return { ...s, name: shibuyaLines[s.id] };
   if (s.id === "node/1681588685" || s.id === "node/12336491231")
@@ -129,6 +136,7 @@ export function withGuide(s: Stop): Stop {
   return boardingGuide(s);
 }
 export function secondary(s: Stop) {
+  if (s.dropOff) return "Alighting · 降車専用 · " + s.name;
   if (s.destination)
     return [s.destination, s.routes?.replaceAll(";", " / ")]
       .filter(Boolean)
@@ -156,6 +164,10 @@ function directions(to: Stop, from: Stop | null, mode: string) {
   return "https://www.google.com/maps/dir/?" + params.toString();
 }
 export function Trip({
+  avoidStairs,
+  toggleStairs,
+  section,
+  inspect,
   remote,
   from,
   to,
@@ -170,6 +182,10 @@ export function Trip({
   from: Stop | null;
   to: Stop | null;
   walk: Walk | null;
+  section: WalkSection | null;
+  inspect: (s: WalkSection | null) => void;
+  avoidStairs: boolean;
+  toggleStairs: () => void;
   begin: () => void;
   clear: () => void;
   swap: () => void;
@@ -179,6 +195,61 @@ export function Trip({
   const s = to || from;
   if (!s) return null;
   const pair = from && to;
+  if (walk && section) {
+    const index = walk.sections.indexOf(section);
+    const name = {
+      walk: "Path",
+      crossing: "Crossing",
+      lift: "Lift",
+      steps: "Stairs",
+      escalator: "Escalator",
+    }[section.kind];
+    const last = index === walk.sections.length - 1;
+    return (
+      <section className="trip" aria-label="Walk sections">
+        <button
+          className="city-clear"
+          aria-label="Show entire walk"
+          onClick={() => inspect(null)}
+        >
+          ×
+        </button>
+        <div aria-live="polite" aria-atomic="true">
+          <small className="eyebrow">
+            MAPPED PATH　{index + 1} / {walk.sections.length}
+          </small>
+          <strong>
+            {name} {section.heading}
+            {section.metres > 0 && ` · ~${section.metres} m`}
+          </strong>
+          <p>
+            Mapped level {section.fromLevel}
+            {section.fromLevel !== section.toLevel && " → " + section.toLevel} ·
+            Dark line ends at the dot
+          </p>
+          {index === 0 && walk.gaps[0] > 0 && (
+            <p>First {walk.gaps[0]} m from A unmapped.</p>
+          )}
+          {last && walk.gaps[1] > 0 && (
+            <p>Last {walk.gaps[1]} m to B unmapped.</p>
+          )}
+        </div>
+        <div className="trip-actions">
+          <button onClick={() => inspect(null)}>Full route</button>
+          {index > 0 && (
+            <button onClick={() => inspect(walk.sections[index - 1])}>
+              ← Previous
+            </button>
+          )}
+          {!last && (
+            <button onClick={() => inspect(walk.sections[index + 1])}>
+              Next →
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="trip" aria-label="Transfer details">
       <button className="city-clear" onClick={clear} aria-label="Clear trip">
@@ -199,7 +270,7 @@ export function Trip({
         </p>
         {s.note && (
           <p>
-            {s.note} · {s.guide && <Link url={s.guide}>Guide</Link>}
+            {s.note} {s.guide && <Link url={s.guide}>Guide</Link>}
           </p>
         )}
         {from && !to && (
@@ -208,6 +279,11 @@ export function Trip({
         {pair && remote && (
           <p>Open Transit for connections between stations.</p>
         )}
+        {pair && !remote && avoidStairs && (
+          <p>
+            Mapped stairs and escalators excluded. Accessibility unverified.
+          </p>
+        )}
         {pair &&
           !remote &&
           (walk ? (
@@ -215,8 +291,17 @@ export function Trip({
               <b>~{walk.metres} m</b> on mapped paths
               {walk.steps ? " · stairs" : ""}
               {walk.lift ? " · lift" : ""}.{" "}
+              {walk.sections.some((part) => part.kind === "escalator") &&
+                "Includes escalator. "}
               {walk.gaps.some(Boolean) &&
-                "Unmapped ends " + walk.gaps.join(" / ") + " m. "}
+                walk.gaps.map(
+                  (d, i) =>
+                    d > 0 && (
+                      <span key={i}>
+                        {i === 0 ? "Start" : "End"} gap {d} m.{" "}
+                      </span>
+                    ),
+                )}
               Check gates and signs.
             </p>
           ) : (
@@ -235,6 +320,14 @@ export function Trip({
           <button onClick={choose}>Find end</button>
         )}
         {diagram && <button onClick={diagram}>Diagram</button>}
+        {pair && !remote && (
+          <button aria-pressed={avoidStairs} onClick={toggleStairs}>
+            {avoidStairs ? "✓ " : ""}Skip stairs
+          </button>
+        )}
+        {walk && (
+          <button onClick={() => inspect(walk.sections[0])}>Trace walk</button>
+        )}
         {(!from || pair) && (
           <>
             <Link url={directions(s, from, "walking")}>Walk</Link>

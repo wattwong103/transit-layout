@@ -13,7 +13,7 @@ import {
 
 import districts from "../../data/districts.json";
 import type { Network, Stop, Walk } from "../../lib/mobility";
-import { levelHeight, transferLayer } from "./transferScene";
+import { levelHeight, sectionLayer, transferLayer } from "./transferScene";
 import { networkFrame, type Point } from "../../lib/mobility";
 
 export type CityMode = "3d" | "top" | "map" | "transfer";
@@ -131,6 +131,7 @@ export function mountCity(
     selected: Landmark | null = null,
     opacity = 1;
   let network: T.Group | undefined;
+  let section: T.Group | undefined;
   let markers: HTMLElement[] = [];
   let route: Point[] = [];
   let focus: Stop | null = null,
@@ -317,8 +318,10 @@ export function mountCity(
       s.z,
       s.levels.includes(0) ? 0 : (s.levels[0] ?? 0),
     ];
-    const bounds =
-      focus && networkFrame([coords(focus), coords(origin || focus), ...route]);
+    const bounds = section
+      ? networkFrame(route)
+      : focus &&
+        networkFrame([coords(focus), coords(origin || focus), ...route]);
     if (bounds)
       controls.target.set(bounds.x, bounds.level * levelHeight, bounds.z);
     camera.position
@@ -326,10 +329,13 @@ export function mountCity(
       .add(controls.target);
     camera.zoom = point ? 2.2 : mode === "transfer" ? 1.44 : 1;
     if (bounds) {
-      const dist = bounds.span;
+      const dist = plan
+        ? bounds.span
+        : Math.hypot(bounds.span, bounds.levels * levelHeight);
       camera.zoom = Math.min(
-        4.8,
-        (Math.min(camera.right, camera.top) * 1.45) / (dist + 96),
+        section ? 15 : 4.8,
+        (Math.min(camera.right, camera.top) * 1.45) /
+          (dist + (section ? 36 : 96)),
       );
     }
     camera.updateProjectionMatrix();
@@ -402,7 +408,21 @@ export function mountCity(
       );
       draw();
     },
-    locate(a: Stop | null, b: Stop | null, path: Point[] = []) {
+    locate(
+      a: Stop | null,
+      b: Stop | null,
+      path: Point[] = [],
+      inspect = false,
+    ) {
+      if (section) {
+        scene.remove(section);
+        dispose(section);
+        section = undefined;
+      }
+      if (inspect && path.length > 1) {
+        section = sectionLayer(path);
+        scene.add(section);
+      }
       route = path;
       origin = a;
       focus = b || a;

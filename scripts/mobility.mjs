@@ -1,6 +1,9 @@
 // Keep OSM-derived data in a separate downloadable database (ODbL).
 const rad = Math.PI / 180;
 const round = (n) => Math.round(n * 100) / 100;
+export const formatVersion = 3;
+const isWalkable = (kind) =>
+  ["walk", "steps", "crossing", "escalator"].includes(kind);
 function levels(t) {
   return (t.level || "")
     .split(";")
@@ -79,12 +82,15 @@ function lineType(t) {
     if (
       closed(t) ||
       ["customers", "permit"].includes(t.foot || t.access) ||
-      t.conveying === "yes" ||
-      t.conveying === "reversible" ||
+      (t.conveying && !["no", "forward", "backward"].includes(t.conveying)) ||
       t.access === "ticket"
     )
       return "passage";
-    return t.highway === "steps" ? "steps" : "walk";
+    if (t.highway === "steps")
+      return ["forward", "backward"].includes(t.conveying)
+        ? "escalator"
+        : "steps";
+    return t.footway === "crossing" ? "crossing" : "walk";
   }
   if (
     /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street)(_link)?$/.test(
@@ -162,7 +168,7 @@ export function compile(osm, origin) {
             id,
             e.geometry[i],
             round(start + ((end - start) * i) / (e.nodes.length - 1)),
-            type === "walk" || type === "steps",
+            isWalkable(type),
           ),
         );
         for (let i = 1; i < ids.length; i++) {
@@ -171,7 +177,7 @@ export function compile(osm, origin) {
           if ([a, b].some(([x, z]) => Math.abs(x) > 590 || Math.abs(z) > 590))
             continue;
           const gated = blocked.has(e.nodes[i - 1]) || blocked.has(e.nodes[i]);
-          const walkable = type === "walk" || type === "steps";
+          const walkable = isWalkable(type);
           const pair =
             walkable && !gated
               ? [
@@ -243,14 +249,19 @@ export function compile(osm, origin) {
       ref: t.local_ref || t.ref || "",
       operator: t["operator:en"] || t.operator || t["network:en"] || t.network,
       routes: t.route_ref,
+      dropOff:
+        ((kind === "bus" || kind === "coach") &&
+          ([t.note, t.description, t.name].some((value) =>
+            /^降車[専專]用$/.test(value),
+          ) ||
+            /drop[ -]off point/i.test(t["name:en"]))) ||
+        undefined,
       access: [],
     });
   }
   const walkNodes = Array.from(
     new Set(
-      lines
-        .filter(([kind]) => kind === "walk" || kind === "steps")
-        .flatMap((line) => line[1]),
+      lines.filter(([kind]) => isWalkable(kind)).flatMap((line) => line[1]),
     ),
   );
   function inside(x, z, ring) {
@@ -336,6 +347,7 @@ export function compile(osm, origin) {
       Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z),
   );
   return {
+    formatVersion,
     date: osm.osm3s.timestamp_osm_base.slice(0, 10),
     source:
       "© OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright",

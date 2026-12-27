@@ -1505,6 +1505,34 @@ button {
 .transit-filters select {
   flex: 1;
 }
+.walk-options {
+  margin-top: 10px;
+}
+.walk-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 26px;
+  margin: 0;
+}
+.walk-options input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--teal);
+  margin: 0;
+}
+.walk-options small, .walk-distance {
+  display: block;
+  font-size: 11px;
+  line-height: 1.5;
+  margin-top: 4px;
+  color: #58534d;
+}
+.walk-distance {
+  color: var(--teal);
+  font-weight: bold;
+}
 .guides {
   display: flex;
   flex-wrap: wrap;
@@ -1652,6 +1680,7 @@ button {
   padding: 0 0 8px 10px;
 }
 .trip strong {
+  display: block;
   font:
     bold 18px Georgia,
     serif;
@@ -1666,6 +1695,9 @@ button {
   gap: 11px;
   flex-wrap: wrap;
   margin-top: 10px;
+}
+.trip .trip-actions button[aria-pressed="true"] {
+  background: var(--rust);
 }
 .trip-actions button,
 .map-filters button {

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { compile } from "./mobility.mjs";
+import { compile, formatVersion } from "./mobility.mjs";
 const query = ({ lat, lon }) => {
   const box = [lat - 0.005, lon - 0.006, lat + 0.005, lon + 0.006]
     .map((v) => Number(v).toFixed(5))
@@ -20,7 +20,9 @@ for (const [id, { lat, lon }] of Object.entries(districts)) {
   if (
     !folder &&
     !process.env.REFRESH_OSM &&
-    (await readFile(path).catch(() => null))
+    (await readFile(path, "utf8")
+      .then((raw) => JSON.parse(raw).formatVersion)
+      .catch(() => null)) === formatVersion
   )
     continue;
   const raw = folder

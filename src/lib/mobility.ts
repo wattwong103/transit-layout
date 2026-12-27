@@ -27,6 +27,7 @@ export function networkFrame(points: Point[]) {
     x: bounds[0].center,
     z: bounds[1].center,
     level: bounds[2].center,
+    levels: bounds[2].size,
     span: Math.hypot(bounds[0].size, bounds[1].size),
   };
 }
@@ -52,6 +53,7 @@ export type Stop = {
   ref: string;
   operator?: string;
   routes?: string;
+  dropOff?: boolean;
   destination?: string;
   keywords?: string;
   note?: string;
@@ -68,11 +70,7 @@ export type Point = [east: number, south: number, level: number];
 export type Network = {
   date: string;
   nodes: Point[];
-  lines: [
-    "walk" | "steps" | "lift" | "road" | "rail" | "wall" | "passage",
-    number[],
-    number,
-  ][];
+  lines: [WalkKind | "road" | "rail" | "wall" | "passage", number[], number][];
   areas: ["platform" | "concourse" | "terminal", Point[]][];
   stops: Stop[];
 };
@@ -124,8 +122,68 @@ export function title(s: Stop) {
   if (s.ref && prefix) return prefix + " " + s.ref.replaceAll(";", " / ");
   return s.name || s.ja || kinds[s.kind];
 }
+type WalkKind = "walk" | "steps" | "lift" | "crossing" | "escalator";
+export type WalkSection = {
+  path: number[];
+  kind: WalkKind;
+  heading: string;
+  metres: number;
+  fromLevel: number;
+  toLevel: number;
+};
+
+function sections(net: Network, path: number[], types: WalkKind[]) {
+  const result: WalkSection[] = [];
+  const compass = [
+    "east",
+    "southeast",
+    "south",
+    "southwest",
+    "west",
+    "northwest",
+    "north",
+    "northeast",
+  ];
+  let total = 0,
+    rounded = 0;
+  types.forEach((kind, i) => {
+    const [x, z, fromLevel] = net.nodes[path[i]],
+      [u, v, toLevel] = net.nodes[path[i + 1]];
+    const length = Math.hypot(u - x, v - z);
+    const heading = length
+      ? compass[(8 + Math.round((Math.atan2(v - z, u - x) * 4) / Math.PI)) % 8]
+      : "";
+    const last = result.at(-1);
+    // Keep transitions separate from flat stretches even when the bearing is unchanged.
+    const slope = Math.sign(toLevel - fromLevel);
+    total += length;
+    const metres = Math.round(total) - rounded;
+    rounded += metres;
+    if (
+      last &&
+      last.kind === kind &&
+      last.heading === heading &&
+      Math.sign(last.toLevel - last.fromLevel) === slope
+    ) {
+      last.path.push(path[i + 1]);
+      last.metres += metres;
+      last.toLevel = toLevel;
+    } else
+      result.push({
+        kind,
+        heading,
+        metres,
+        path: [path[i], path[i + 1]],
+        fromLevel,
+        toLevel,
+      });
+  });
+  return result;
+}
+
 export type Walk = {
   path: number[];
+  sections: WalkSection[];
   metres: number;
   steps: boolean;
   lift: boolean;
@@ -137,8 +195,14 @@ export type Walk = {
 export function findWalk(net: Network, from: Stop, to: Stop): Walk | null {
   if (from.id === to.id || !from.access.length || !to.access.length)
     return null;
-  const links = new Map<number, Array<[number, number, string]>>();
-  function add(i: number, j: number, kind: string) {
+  return walkFrom(net, from).route(to);
+}
+
+// Compute one shortest-path tree per origin. Searching and switching
+// destinations can then reuse it without traversing the district again.
+export function walkFrom(net: Network, from: Stop, avoidStairs = false) {
+  const links = new Map<number, Array<[number, number, WalkKind]>>();
+  function add(i: number, j: number, kind: WalkKind) {
     const [x, z, l] = net.nodes[i],
       [a, b, h] = net.nodes[j];
     const list = links.get(i) ?? [];
@@ -146,17 +210,26 @@ export function findWalk(net: Network, from: Stop, to: Stop): Walk | null {
     links.set(i, list);
   }
   for (const [kind, ids, dir] of net.lines) {
-    if (kind !== "walk" && kind !== "steps" && kind !== "lift") continue;
+    if (avoidStairs && (kind === "steps" || kind === "escalator")) continue;
+    if (
+      kind === "road" ||
+      kind === "rail" ||
+      kind === "wall" ||
+      kind === "passage"
+    )
+      continue;
     for (let i = 1; i < ids.length; i++) {
       if (dir >= 0) add(ids[i - 1], ids[i], kind);
       if (dir <= 0) add(ids[i], ids[i - 1], kind);
     }
   }
   const distance = new Map<number, number>();
-  const before = new Map<number, [number, string]>();
+  const horizontal = new Map<number, number>();
+  const before = new Map<number, [number, WalkKind]>();
   const queue = new Set<number>();
   for (const id of from.access) {
     distance.set(id, 0);
+    horizontal.set(id, 0);
     queue.add(id);
   }
   while (queue.size) {
@@ -170,39 +243,61 @@ export function findWalk(net: Network, from: Stop, to: Stop): Walk | null {
       }
     });
     queue.delete(best);
-    if (to.access.includes(best)) {
+    for (const [next, length, kind] of links.get(best) ?? []) {
+      if (cost + length >= (distance.get(next) ?? Infinity)) continue;
+      distance.set(next, cost + length);
+      const [x, z] = net.nodes[best],
+        [u, v] = net.nodes[next];
+      horizontal.set(next, horizontal.get(best)! + Math.hypot(u - x, v - z));
+      before.set(next, [best, kind]);
+      queue.add(next);
+    }
+  }
+  function closest(to: Stop) {
+    if (from.id === to.id) return null;
+    let end: number | null = null,
+      cost = Infinity;
+    for (const i of to.access) {
+      const d = distance.get(i);
+      if (d !== undefined && d < cost) {
+        end = i;
+        cost = d;
+      }
+    }
+    return end !== null && before.has(end) ? end : null;
+  }
+  return {
+    distance(to: Stop) {
+      const end = closest(to);
+      return end === null ? null : Math.round(horizontal.get(end)!);
+    },
+    route(to: Stop): Walk | null {
+      const end = closest(to);
+      if (end === null) return null;
+      let best = end;
       const path = [best];
+      const types: WalkKind[] = [];
       let steps = false,
-        lift = false,
-        metres = 0;
+        lift = false;
       while (before.has(best)) {
         const [prev, kind] = before.get(best)!;
-        const [x, z] = net.nodes[best],
-          [a, b] = net.nodes[prev];
-        metres += Math.hypot(x - a, z - b);
+        types.push(kind);
         steps ||= kind === "steps";
         lift ||= kind === "lift";
         path.push(prev);
         best = prev;
       }
-      if (path.length < 2) return null;
       path.reverse();
       const gap = (id: number, s: Stop) =>
         Math.round(Math.hypot(s.x - net.nodes[id][0], s.z - net.nodes[id][1]));
       return {
         path,
-        metres: Math.round(metres),
+        sections: sections(net, path, types.reverse()),
+        metres: Math.round(horizontal.get(end)!),
         steps,
         lift,
         gaps: [gap(path[0], from), gap(path[path.length - 1], to)],
       };
-    }
-    for (const [next, length, kind] of links.get(best) ?? []) {
-      if (cost + length >= (distance.get(next) ?? Infinity)) continue;
-      distance.set(next, cost + length);
-      before.set(next, [best, kind]);
-      queue.add(next);
-    }
-  }
-  return null;
+    },
+  };
 }

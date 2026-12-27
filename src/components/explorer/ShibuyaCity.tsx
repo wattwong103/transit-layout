@@ -14,12 +14,13 @@ import {
   filterStops,
   approach,
   type Endpoint,
-  findWalk,
+  walkFrom,
   kinds,
   title,
   type Filter,
   type Network,
   type Stop,
+  type WalkSection,
 } from "@/lib/mobility";
 import { mountCity, type CityMode, type CityStatus } from "./shibuyaScene";
 import { Guides, Trip, secondary, withGuide } from "./TransferGuide";
@@ -70,6 +71,8 @@ export default function ShibuyaCity({
   const [filter, setFilter] = useState<Filter>("exit");
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState<number | null>(null);
+  const [connectedOnly, setConnectedOnly] = useState(false);
+  const [avoidStairs, setAvoidStairs] = useState(false);
   const from = approach(area, origin);
   const to = approach(area, arrival);
   function setFrom(stop: Stop | null) {
@@ -81,10 +84,16 @@ export default function ShibuyaCity({
   const link = place && stationLink(explorerData, place);
   const street = mode === "3d" || mode === "top";
   const stopList = useMemo(() => net?.stops.map(withGuide) ?? [], [net]);
-  const results = useMemo(
-    () => filterStops(stopList, filter, query, level),
-    [stopList, filter, query, level],
+  const walks = useMemo(
+    () => (net && from ? walkFrom(net, from, avoidStairs) : null),
+    [net, from, avoidStairs],
   );
+  const results = useMemo(() => {
+    const list = filterStops(stopList, filter, query, level);
+    return walks && connectedOnly
+      ? list.filter((s) => walks.distance(s) !== null)
+      : list;
+  }, [stopList, filter, query, level, walks, connectedOnly]);
   const levels = useMemo(
     () =>
       Array.from(
@@ -106,14 +115,17 @@ export default function ShibuyaCity({
     [from, to, results],
   );
   const walk = useMemo(
-    () => (net && from && to ? findWalk(net, from, to) : null),
-    [net, from, to],
+    () => (walks && to ? walks.route(to) : null),
+    [walks, to],
   );
+  const [focused, setFocused] = useState<WalkSection | null>(null);
+  const section = focused && walk?.sections.includes(focused) ? focused : null;
   const exit =
     area === "shibuya" &&
     to?.kind === "exit" &&
     explorerData.exits.find((e) => e.code === to.ref.replace(/[abc]$/, ""));
   const diagramOnly =
+    !(walks && connectedOnly) &&
     area === "shibuya" &&
     net &&
     (filter === "exit" || filter === "all") &&
@@ -170,10 +182,11 @@ export default function ShibuyaCity({
     scene.current?.locate(
       from,
       to,
-      net && walk ? walk.path.map((i) => net.nodes[i]) : [],
+      net && walk ? (section ?? walk).path.map((i) => net.nodes[i]) : [],
+      !!section,
     );
     scene.current?.show(mode, place);
-  }, [mode, place, attempt, from, to, walk, net]);
+  }, [mode, place, attempt, from, to, walk, net, section]);
   useEffect(() => {
     scene.current?.layer(net, level, walk, street);
   }, [net, level, walk, street, attempt]);
@@ -182,7 +195,7 @@ export default function ShibuyaCity({
   }, [opacity, attempt]);
   useEffect(() => {
     scene.current?.refreshMarkers();
-  }, [markers, street, labels, model, attempt]);
+  }, [markers, street, labels, model, attempt, section]);
 
   function clear() {
     setFrom(null);
@@ -222,6 +235,8 @@ export default function ShibuyaCity({
     if (stop === to) scene.current?.show(mode, null);
   }
   function begin() {
+    setConnectedOnly(false);
+    setAvoidStairs(false);
     setFrom(to);
     setTo(null);
     setQuery("");
@@ -357,6 +372,29 @@ export default function ShibuyaCity({
                 }}
               />
               {filters}
+              {walks && (
+                <div className="walk-options">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={connectedOnly}
+                      onChange={(e) => setConnectedOnly(e.target.checked)}
+                    />
+                    With walk preview
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={avoidStairs}
+                      onChange={(e) => setAvoidStairs(e.target.checked)}
+                    />
+                    Skip stairs &amp; escalators
+                  </label>
+                  <small>
+                    Mapped paths only. Gaps and other barriers may remain.
+                  </small>
+                </div>
+              )}
             </div>
             <Guides area={area} />
             <p className="data-note">
@@ -401,6 +439,13 @@ export default function ShibuyaCity({
                 <span className="place-info">
                   <strong>{title(s)}</strong>
                   <small>{secondary(s)}</small>
+                  {walks && from?.id !== s.id && (
+                    <span className="walk-distance">
+                      {walks.distance(s) === null
+                        ? "No walk preview"
+                        : `~${walks.distance(s)} m mapped`}
+                    </span>
+                  )}
                 </span>
                 <span className="row-arrow">↗</span>
               </button>
@@ -412,6 +457,7 @@ export default function ShibuyaCity({
                   setQuery("");
                   setFilter("all");
                   setLevel(null);
+                  setConnectedOnly(false);
                 }}
               >
                 Clear filters
@@ -473,6 +519,7 @@ export default function ShibuyaCity({
             ))}
           </div>
           {!street &&
+            !section &&
             markers.map((s) => (
               <button
                 key={s.id}
@@ -582,6 +629,10 @@ export default function ShibuyaCity({
                 }
                 to={to}
                 walk={walk}
+                section={section}
+                inspect={setFocused}
+                avoidStairs={avoidStairs}
+                toggleStairs={() => setAvoidStairs((v) => !v)}
                 begin={begin}
                 clear={clear}
                 swap={reverse}

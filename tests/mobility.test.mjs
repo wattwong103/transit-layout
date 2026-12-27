@@ -27,6 +27,43 @@ const walk = path(10, [a, b], { highway: "footway" });
 const bay = (id, x, z, level) =>
   point(id, x, z, { highway: "bus_stop", local_ref: String(id), level });
 
+test("alighting hints survive without publishing freeform map notes", () => {
+  const stops = make(
+    ...["降車専用", "降車專用", "General stop"].map((note, i) =>
+      point(30 + i, 8, 0, { highway: "bus_stop", note }),
+    ),
+    point(50, 10, 0, { highway: "bus_stop", description: "降車専用" }),
+  ).stops;
+  assert.equal(stops.filter((s) => s.dropOff).length, 3);
+  assert.ok(stops.every((s) => !("note" in s) && !("description" in s)));
+});
+test("a crossing is traversable but never a guessed bay approach", () => {
+  const net = make(
+    path(10, [a, b], { highway: "footway", footway: "crossing" }),
+    bay(4, 50, 1),
+  );
+  assert.deepEqual(net.stops[0].access, []);
+  assert.equal(net.lines[0][0], "crossing");
+});
+test("directional escalators retain their direction and ambiguous belts stay outside routing", () => {
+  const n = make(
+    ...["forward", "backward", "reversible", "yes", "both", "parallel"].map(
+      (conveying, i) => path(10 + i, [a, b], { highway: "steps", conveying }),
+    ),
+  );
+  assert.deepEqual(
+    n.lines.map(([type, , dir]) => [type, dir]),
+    [
+      ["escalator", 1],
+      ["escalator", -1],
+      ["passage", 0],
+      ["passage", 0],
+      ["passage", 0],
+      ["passage", 0],
+    ],
+  );
+});
+
 test("a nearby bay uses the closest point on the sidewalk without crossing levels", () => {
   const n = make(
     walk,

@@ -1,0 +1,70 @@
+// Run after prebuild. Check generated districts without freezing a live OSM snapshot.
+import { readFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { formatVersion } from "../scripts/mobility.mjs";
+import mobility from "../.test-dist/src/lib/mobility.js";
+
+const districts = JSON.parse(await readFile("src/data/districts.json", "utf8"));
+for (const area of Object.keys(districts)) {
+  test(
+    area +
+      " exit walks remain contiguous and stair exclusions never add a path",
+    async (t) => {
+      const net = JSON.parse(
+        await readFile("public/" + area + "-mobility.json", "utf8"),
+      );
+      assert.equal(net.formatVersion, formatVersion);
+      const exits = net.stops.filter((s) => s.kind === "exit");
+      const stops = net.stops.filter((s) => s.kind !== "exit");
+      const missing = new Set(
+        stops.filter((s) => s.kind === "bus" || s.kind === "coach"),
+      );
+      let connected = 0,
+        noStairs = 0;
+      for (const start of exits) {
+        const all = mobility.walkFrom(net, start);
+        const limited = mobility.walkFrom(net, start, true);
+        for (const end of stops) {
+          const route = all.route(end);
+          const restricted = limited.route(end);
+          assert.equal(route?.metres ?? null, all.distance(end));
+          assert.equal(restricted?.metres ?? null, limited.distance(end));
+          if (restricted) {
+            assert.ok(route);
+            assert.ok(
+              !restricted.sections.some(
+                (section) =>
+                  section.kind === "steps" || section.kind === "escalator",
+              ),
+            );
+            noStairs++;
+          }
+          if (!route) continue;
+          connected++;
+          missing.delete(end);
+          assert.ok(start.access.includes(route.path[0]));
+          assert.ok(end.access.includes(route.path.at(-1)));
+          let at = 0,
+            metres = 0;
+          for (const section of route.sections) {
+            assert.ok(section.path.length >= 2);
+            for (const [i, id] of section.path.entries()) {
+              if (i > 0) at++;
+              assert.equal(route.path[at], id);
+            }
+            assert.equal(section.fromLevel, net.nodes[section.path[0]][2]);
+            assert.equal(section.toLevel, net.nodes[section.path.at(-1)][2]);
+            metres += section.metres;
+          }
+          assert.equal(at, route.path.length - 1);
+          assert.equal(metres, route.metres);
+        }
+      }
+      assert.ok(connected > 0);
+      t.diagnostic(
+        `${net.date} · ${connected}/${exits.length * stops.length} pairs with paths · ${noStairs} without mapped stairs or escalators · ${missing.size} bus/coach records without a walk from any exit`,
+      );
+    },
+  );
+}

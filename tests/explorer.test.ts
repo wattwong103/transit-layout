@@ -74,6 +74,17 @@ test("exact bay codes are distinct from route numbers and similarly numbered bay
   );
 });
 
+test("alighting stops are searchable and never presented as a regular departure", () => {
+  const s = boardingGuide({
+    ...stop(1, "bus"),
+    ref: "21",
+    ja: "渋谷駅",
+    dropOff: true,
+  });
+  assert.match(s.note!, /alighting/i);
+  assert.deepEqual(filterStops([s], "bus", "降車", null), [s]);
+  assert.deepEqual(filterStops([s], "all", "Bay 21", null), [s]);
+});
 test("Tokyo underground terminal guides distinguish A and B from JR surface coaches", () => {
   for (const [ref, ja] of [
     ["A01", "バスターミナル東京八重洲 地下A"],
@@ -561,6 +572,7 @@ test("B2 fixture corners stay on the floor and clear connector openings", () => 
 
 import {
   findWalk,
+  walkFrom,
   type Network,
   type Stop,
   filterStops,
@@ -608,6 +620,81 @@ test("walks follow connected paths with one-way stairs and respect unmapped gaps
   assert.equal(findWalk(network, stop(0), stop(3)), null);
   assert.equal(findWalk(network, stop(0), { ...stop(4), access: [] }), null);
   assert.equal(findWalk(network, stop(0), stop(0)), null);
+});
+test("walk preview splits at crossings and level changes and reverses headings", () => {
+  const net: Network = {
+    ...network,
+    nodes: [
+      [0, 0, 0],
+      [10, 0, 0],
+      [30, 1, 0],
+      [36, 1, 0],
+      [36, 1, 1],
+    ],
+    lines: [
+      ["walk", [0, 1, 2], 0],
+      ["crossing", [2, 3], 0],
+      ["lift", [3, 4], 0],
+    ],
+  };
+  const start = stop(0),
+    end = { ...stop(4), x: 36, z: 5 };
+  const path = findWalk(net, start, end)!;
+  assert.deepEqual(
+    path.sections.map((s) => [s.kind, s.heading, s.metres, s.path]),
+    [
+      ["walk", "east", 30, [0, 1, 2]],
+      ["crossing", "east", 6, [2, 3]],
+      ["lift", "", 0, [3, 4]],
+    ],
+  );
+  assert.deepEqual(path.gaps, [0, 4]);
+  const reverse = findWalk(net, end, start)!;
+  assert.equal(reverse.sections[0].fromLevel, 1);
+  assert.equal(reverse.sections[0].toLevel, 0);
+  assert.equal(reverse.sections[1].heading, "west");
+  assert.deepEqual(reverse.gaps, [4, 0]);
+});
+test("one-way escalators stay distinct from stairs and the preview preserves each edge", () => {
+  const net: Network = {
+    ...network,
+    lines: [
+      ["walk", [0, 1], 0],
+      ["escalator", [1, 2], 1],
+      ["walk", [2, 4], 0],
+    ],
+  };
+  const walk = findWalk(net, stop(0), stop(4))!;
+  assert.equal(walk.sections[1].kind, "escalator");
+  assert.equal(walk.steps, false);
+  assert.equal(findWalk(net, stop(4), stop(0)), null);
+  assert.deepEqual(
+    walk.sections.flatMap((s) => s.path.slice(1)),
+    walk.path.slice(1),
+  );
+});
+test("one search from a start reports only reachable destinations, with optional stair exclusion", () => {
+  const index = walkFrom(network, stop(0));
+  assert.equal(index.distance(stop(0)), null);
+  assert.equal(index.distance(stop(3)), null);
+  assert.equal(index.distance(stop(1)), 20);
+  assert.equal(index.distance(stop(4)), 43);
+  assert.deepEqual(index.route(stop(4)), findWalk(network, stop(0), stop(4)));
+  assert.equal(walkFrom(network, stop(4)).distance(stop(0)), null);
+  assert.equal(walkFrom(network, stop(0), true).distance(stop(4)), null);
+  const viaLift: Network = {
+    ...network,
+    lines: [...network.lines, ["lift", [1, 2], 0]],
+  };
+  const safer = walkFrom(viaLift, stop(0), true);
+  assert.equal(safer.route(stop(4))?.lift, true);
+  assert.equal(safer.route(stop(4))?.steps, false);
+  const moving: Network = { ...network, lines: [["escalator", [0, 1], 1]] };
+  assert.equal(walkFrom(moving, stop(0), true).distance(stop(1)), null);
+  assert.equal(
+    walkFrom(network, { ...stop(1), access: [] }).distance(stop(4)),
+    null,
+  );
 });
 test("find exits and buses by full-width code, name or local floor", () => {
   const stops = [stop(1), stop(2, "bus")];

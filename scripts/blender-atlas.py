@@ -38,6 +38,7 @@ def transfers(network):
     nodes = [xyz(p) for p in network["nodes"]]
     palette = {
         "walk": (.03, .35, .28), "steps": (.82, .22, .04),
+        "crossing": (.08, .21, .25), "escalator": (.39, .15, .52),
         "rail": (.14, .20, .31), "platform": (.9, .53, .06),
         "terminal": (.25, .32, .68), "lift": (.68, .32, .08),
     }
