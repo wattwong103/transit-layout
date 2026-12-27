@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { compile } from "../scripts/mobility.mjs";
+
+const point = (id, x, z, tags) => ({
+  type: "node",
+  id,
+  lon: x / 111319.49,
+  lat: -z / 111319.49,
+  tags,
+});
+const path = (id, pts, tags) => ({
+  type: "way",
+  id,
+  tags,
+  geometry: pts,
+  nodes: pts.map((p) => p.id),
+});
+const make = (...elements) =>
+  compile(
+    { elements, osm3s: { timestamp_osm_base: "2026-01-02T00:00:00Z" } },
+    { lat: 0, lon: 0 },
+  );
+const a = point(1, 0, 0),
+  b = point(2, 100, 0);
+const walk = path(10, [a, b], { highway: "footway" });
+const bay = (id, x, z, level) =>
+  point(id, x, z, { highway: "bus_stop", local_ref: String(id), level });
+
+test("a nearby bay uses the closest point on the sidewalk without crossing levels", () => {
+  const n = make(
+    walk,
+    bay(3, 40, 5),
+    bay(4, 65, 3),
+    bay(5, 50, 16),
+    bay(6, 70, 3, "-1"),
+  );
+  assert.deepEqual(
+    n.stops.map((s) => s.access.map((i) => n.nodes[i])),
+    [[[40, 0, 0]], [[65, 0, 0]], [], []],
+  );
+  assert.equal(n.lines.length, 3);
+});
+test("touching a platform requires a footway in its footprint on the same level", () => {
+  const ring = [
+    point(4, -2, -2),
+    point(5, 4, -2),
+    point(6, 4, 2),
+    point(7, -2, 2),
+  ];
+  const platform = (level) =>
+    path(30 + level, [...ring, ring[0]], {
+      level: String(level),
+      railway: "platform",
+    });
+  const n = make(walk, platform(0), platform(2));
+  assert.equal(n.stops.find((s) => s.levels[0] === 0).access.length, 1);
+  assert.equal(n.stops.find((s) => s.levels[0] === 2).access.length, 0);
+});
+test("gate approaches stop on each side and private paths and tracks remain excluded", () => {
+  const gate = point(3, 50, 0, { barrier: "turnstile" });
+  const n = make(
+    gate,
+    path(11, [a, gate, b], { highway: "footway" }),
+    path(12, [a, b], { highway: "path", access: "private" }),
+    path(13, [a, b], { railway: "rail" }),
+  );
+  const links = n.lines.filter(([kind]) => kind === "walk");
+  assert.equal(links.length, 2);
+  assert.notEqual(links[0][1][1], links[1][1][0]);
+  assert.deepEqual(n.stops[0].access, [links[0][1][1], links[1][1][0]]);
+});
+test("closed exit references cannot be offered or used for a shortcut", () => {
+  const closed = point(4, 50, 0, {
+    railway: "subway_entrance",
+    ref: "B7(閉鎖中)",
+  });
+  const n = make(closed, path(8, [a, closed, b], { highway: "footway" }));
+  assert.equal(n.stops.length, 0);
+  assert.ok(!n.lines.some(([kind]) => kind === "walk"));
+});

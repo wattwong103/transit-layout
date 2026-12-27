@@ -1,38 +1,53 @@
-﻿# transit-layout
+# Transit Layout
 
-An interactive Shibuya station and neighborhood atlas. The homepage now uses a rotatable WebGL model and a matching SVG floor plan, with shared geometry and selection IDs.
+[Station Atlas](https://wattwong103.github.io/transit-layout/) opens at Shibuya. Choose Tokyo or Shinjuku from the header. Use `#shibuya`, `#tokyo` or `#shinjuku` to open a district directly.
 
-Version 1.0.0 is the first official release of this schematic explorer. See the [release notes](CHANGELOG.md).
+## Explore a transfer
 
-- **3D model:** orthographic reference view, shaped slabs, platforms, vertical connectors, adjustable floor separation and floor isolation.
-- **2D plan:** the same polygons and connector openings, with pan, zoom and readable exit badges.
-- **Station / Buildings / Both:** switch from station interiors to eight schematic surrounding building envelopes.
-- **Exit connections:** select a building or exit to inspect documented associations. Solid links mean direct building connections; dashed links mean an exit toward a destination. The diagram includes 20 selected exits, not complete station coverage.
+1. Open **Transfers** for an exploded 3D view or **Map** for a north-up plan. Teal paths show walkways. Orange indicates stairs and yellow marks rail platforms. The display separates levels vertically for clarity.
+2. Choose a pin or search the directory. On a phone, use **Search**. Try Hachiko Exit, A8, Yamanote, Mark City or a bus number. Change the category to view only local buses, highway buses, trains, taxi stands, car facilities, gates, lifts or cycle parking.
+3. Select **Start here** and choose an endpoint. The pink line follows mapped paths. Labels A and B mark the endpoints. The distance covers the mapped walk and excludes any reported gaps. **Reverse** recomputes the route in the other direction.
+4. Switch stations after selecting a start to plan a trip between districts. **Walk**, **Transit** and **Drive** pass the selected coordinates to Google Maps. Driving directions to a marker do not imply permission to park or drop off there.
 
-All shape coordinates, building envelopes, elevations and connector placements remain **schematic**. Source-backed destination relationships do not establish measured geometry or turn-by-turn routes. Building interiors, accessible routes and current closures are not mapped.
+Use operator maps and local signs for current boarding assignments, restricted areas and accessible routes. Coverage includes nearby stops and duplicate or legacy map records. The public map can be incomplete or outdated. There are no live departures or closure feeds.
+
+## Shibuya station diagram
+
+**Station** (`#station`) and **2D plan** (`#plan`) share selection IDs, floors and openings. The B2 concourse includes illustrative gates, columns, signs and tactile paving. The diagram has 20 selected exits with links to places. Solid lines denote direct connections. Dashed lines point toward destinations.
+
+**View district** (`#diagram`) shows an architectural study of eight building envelopes with illustrative terraces, roofs and streets. Its geometry is independent of the geographic viewer. Unverified diagram exits can be opened without inventing map coordinates. Tokyo and Shinjuku link to their respective JR East floor plans.
+
+## Run locally
+
+Use Node.js 20 with npm, Python 3.10 or newer available as `python3`, and curl. The first build needs network access for public data. Blender is optional.
 
 ```sh
 npm ci
-npm run dev
-```
-
-Open `http://localhost:3000`. On Windows PowerShell with script execution restricted, use `npm.cmd`.
-
-```sh
 npm test
 npm run lint
 npx tsc --noEmit
 npm run build
+npm run preview -- 3101
 ```
 
-The production build exports a static site under `out/` with the `/transit-layout` base path. Tests compile to the ignored `.test-dist/` directory. React 18 uses React Three Fiber v8; the 3D component loads on demand.
+Open [the production preview](http://127.0.0.1:3101/transit-layout/). For hot reload use `npm run dev` and [localhost:3000](http://localhost:3000). The Pages workflow publishes the static `out/` directory from main. Model and transfer files are generated locally under ignored paths in `public/`. Only the selected district loads into the browser.
 
-The active scene is maintained in `src/data/explorer.ts`, with its schema in `src/types/explorer.ts`. Destination associations carry source URLs and dates independently of the renderer. [Explorer design and verification](docs/spatial-recovery/explorer-rebuild.md) and [destination source notes](docs/spatial-recovery/explorer-sources.md) explain the current scope.
+## Source data and display limits
 
-The [spatial recovery audit](docs/spatial-recovery/audit.md) records the original prototype findings and public geometry inspection. A measured station model, complete coverage, editing, media uploads and persistence remain later work from the recovery plan. Legacy SVG rendering and routing components are retained for comparison and regression tests, and are no longer the homepage.
+- Adapted from Tokyo Metropolitan Government / Project PLATEAU 2023 CityGML for [Shibuya](https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2023), [Chiyoda](https://www.geospatial.jp/ckan/dataset/plateau-13101-chiyoda-ku-2023) and [Shinjuku](https://www.geospatial.jp/ckan/dataset/plateau-13104-shinjuku-ku-2023). See [PLATEAU use terms](https://www.mlit.go.jp/plateau/site-policy/). The build requests compressed byte ranges from the archives, checks each extracted file against its SHA-256 digest and triangulates building surfaces. The three samples contain 489, 175 and 436 buildings. Footprint bounding-box centers must lie within 320 m east or west and 270 m north or south of each origin. Building bases are flattened, with source elevations kept in `z0`. Colors, shadows and street widths are illustrative.
+- [GSI pale map tiles / 地理院タイル](https://maps.gsi.go.jp/development/ichiran.html) load live at zoom 17. A tile outage leaves the geometry usable. Coordinates use Web Mercator relative to each origin, scaled by the cosine of its latitude. The web model uses X east, Y up and Z south.
+- Map features © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The separate derived databases are available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) from the transfer panel or the site's `{district}-mobility.json` files. Each includes the source date, origin and OSM IDs for point records. Fresh builds query Overpass around each station. For an existing checkout, set `REFRESH_OSM=1` to fetch again or set `TRANSIT_OSM_DIR` to a directory containing the three raw Overpass responses named `{district}-osm.json`.
+- Transfer geometry uses OSM level tags with a display separation of 12 m. Unknown levels may appear at zero. Signs can differ from these indices. The local preview follows shared path nodes, splits gate approaches, excludes marked private or closed passages and respects mapped one-way stairs. Vertical changes add a 4 m per-level routing cost, excluded from the displayed horizontal distance. For unconnected surface stops, the nearest eligible path within 12 m may be used. A gap can contain an obstacle. Platform approaches require a path node inside a footprint at a matching mapped level. No walk is drawn between districts.
+- Operator context includes [Tokyu bay assignments](https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240084), [Haneda](https://www.tokyubus.co.jp/airport/de-shibuyamark.html), [Kusatsu](https://www.tokyubus.co.jp/highway/omnibus/high-shibuyakusatsu.html), [Mark City access](https://www.tokyubus.co.jp/airport/terminal/pdf/smc_guide_jp.pdf), [Toei Shibuya](https://www.kotsu.metro.tokyo.jp/bus/noriba/shibuya.html), [Tokyo Yaesu](https://bt-tokyoyaesu.com/howtoride/) and [Busta Shinjuku](https://www.jrbuskanto.co.jp/jwp/bus_stop/shinjuku_basta). Mark City bays share a terminal pin.
 
-The [source register](docs/spatial-recovery/source-register.json) records the earlier public geometry investigation. Downloaded models and railway PDFs are not bundled. `scripts/inspect_plateau_archive.py` reproduces the model archive inspection with Python 3 and no third-party packages.
+## Edit in Blender
 
-To inspect the production export locally, run `npm run build` followed by `npm run preview`. The preview serves only on `127.0.0.1:3000/transit-layout/`, matching the production base path.
+After building, run the following command from the repository. Choose a new output file outside the checkout.
 
-The 14 September 2026 handoff passed 11 tests and the production build, with desktop and mobile viewport checks. [Production screenshots and remaining scope](docs/spatial-recovery/explorer-rebuild.md#production-handoff-14-september-2026) are saved with the repository.
+```sh
+blender --background --factory-startup --python-exit-code 1 --python scripts/blender-atlas.py -- shibuya ~/work/shibuya-study.blend
+```
+
+Use `tokyo` or `shinjuku` for the other districts. The scene separates PLATEAU buildings, paths, platforms and facility markers. Blender uses X east, Y north and Z up. Hide the building collection to inspect underground layers. For a web override, export just the building meshes as GLB with custom properties, original `key` IDs and Y-up conversion. Set `SHIBUYA_GLB`, `TOKYO_GLB` or `SHINJUKU_GLB` to the export path when building. Pages regenerates models from source unless an override is supplied.
+
+The [design notes](docs/spatial-recovery/explorer-rebuild.md), [destination register](docs/spatial-recovery/explorer-sources.md), [spatial audit](docs/spatial-recovery/audit.md), [source register](docs/spatial-recovery/source-register.json) and [release notes](CHANGELOG.md) document the earlier schematic work.

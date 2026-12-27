@@ -1,7 +1,47 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { b2Interior } from "../src/data/interior";
+import { approach, floorFocus, networkFrame } from "../src/lib/mobility";
+
+test("one district cannot use another district's graph indices", () => {
+  assert.equal(approach("tokyo", { area: "shibuya", stop: stop(1) }), null);
+  assert.equal(
+    approach("tokyo", { area: "tokyo", stop: stop(1) })?.id,
+    "node/1",
+  );
+});
+test("portrait B2 focuses the concourse without rotating city or overview", () => {
+  assert.ok(floorFocus(390, 730, "station", "B2"));
+  assert.ok(!floorFocus(390, 730, "both", "B2"));
+  assert.ok(!floorFocus(390, 730, "station", "all"));
+  assert.ok(!floorFocus(940, 700, "station", "B2"));
+});
+test("frame a detour even if endpoints are side by side", () => {
+  const frame = networkFrame([
+    [0, 0, 0],
+    [200, 0, 0],
+    [0, 10, 0],
+  ]);
+  assert.equal(frame.x, 100);
+  assert.ok(frame.span >= 200);
+});
+import {
+  cityLabelPosition,
+  districtLandmarks,
+  districtTiles,
+  stationLink,
+} from "../src/lib/shibuya";
+import { buildDistrict } from "../src/components/explorer/district";
 import { explorerData as data } from "../src/data/explorer";
 import {
+  envelopeEdges,
+  roofLabelPositions,
+  exteriorGuideHeights,
+  illustrativeFrontage,
+  exteriorPlazas,
+} from "../src/lib/exterior";
+import {
+  pointInPolygon,
   getSelection,
   getVisibleFeatures,
   getSpaceOpenings,
@@ -220,4 +260,265 @@ test("stair voids cut the upper floor and lift voids pass through intermediate f
     0,
     "Shaft outside a room must not create a corrupt hole",
   );
+});
+
+test("exterior outlines follow each building footprint without changing its geometry", () => {
+  const before = JSON.stringify(data.buildings);
+  for (const building of data.buildings) {
+    const edges = envelopeEdges(building.polygon);
+    assert.equal(edges.length, building.polygon.length);
+    assert.deepEqual(edges[0], [building.polygon[0], building.polygon[1]]);
+    assert.deepEqual(edges.at(-1), [
+      building.polygon.at(-1),
+      building.polygon[0],
+    ]);
+    assert.ok(edges.every(([a, b]) => a[0] !== b[0] || a[1] !== b[1]));
+  }
+  assert.equal(JSON.stringify(data.buildings), before);
+});
+
+test("building facade guides stay within each schematic envelope", () => {
+  for (const building of data.buildings) {
+    const heights = exteriorGuideHeights(building.displayHeight);
+    assert.equal(heights.length, 2);
+    assert.ok(
+      heights.every((height) => height > 0 && height < building.displayHeight),
+    );
+    assert.ok(heights[0] < heights[1]);
+  }
+  assert.deepEqual(exteriorGuideHeights(0), []);
+});
+
+test("illustrative frontage uses the footprint edge nearest the diagram center", () => {
+  const polygon = [
+    [10, -10],
+    [30, -10],
+    [30, 10],
+    [10, 10],
+  ] as const;
+  const points = polygon.map(([x, z]) => [x, z] as const);
+  const before = JSON.stringify(points);
+  assert.deepEqual(illustrativeFrontage(points), [
+    [10, 10],
+    [10, -10],
+  ]);
+  assert.equal(JSON.stringify(points), before);
+  assert.equal(illustrativeFrontage([]), null);
+  assert.equal(
+    illustrativeFrontage([
+      [0, 0],
+      [1, 0],
+    ]),
+    null,
+  );
+});
+
+test("exterior plaza context reuses only existing ground-level plaza geometry", () => {
+  const before = JSON.stringify(data);
+  const plazas = exteriorPlazas(data.spaces);
+  assert.deepEqual(
+    plazas.map((space) => space.id),
+    ["ground-west", "ground-east"],
+  );
+  assert.ok(
+    plazas.every((space) => space.levelId === "1F" && space.kind === "plaza"),
+  );
+  assert.ok(plazas.every((space) => data.spaces.includes(space)));
+  assert.equal(JSON.stringify(data), before);
+});
+
+test("the exterior batches each selectable destination and keeps the street model decorative", () => {
+  const before = JSON.stringify(data);
+  const district = buildDistrict(data);
+  assert.deepEqual(
+    district
+      .map((mesh) => mesh.userData.selectId)
+      .filter(Boolean)
+      .sort(),
+    data.buildings.map((building) => building.id).sort(),
+  );
+  assert.equal(district.length, data.buildings.length + 1);
+  for (const mesh of district) {
+    const { position, color } = mesh.geometry.attributes;
+    assert.equal(position.count, color.count);
+    assert.ok(position.array.every(Number.isFinite));
+    const building = data.buildings.find(
+      (item) => item.id === mesh.userData.selectId,
+    );
+    if (building) {
+      mesh.geometry.computeBoundingBox();
+      const bounds = mesh.geometry.boundingBox!;
+      assert.equal(bounds.min.y, 0);
+      assert.ok(bounds.max.y >= building.displayHeight);
+      assert.ok(bounds.max.y <= building.displayHeight + 3);
+    } else {
+      assert.equal(mesh.userData.category, "streetscape");
+      assert.ok(!mesh.userData.selectId);
+    }
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+  assert.equal(JSON.stringify(data), before);
+});
+
+test("district names clear the roof anchor and fit narrow viewports at the edges", () => {
+  for (const [x, y] of [
+    [10, 12],
+    [350, 300],
+    [180, 150],
+  ]) {
+    const candidates = roofLabelPositions([x, y], 116, 22, 360, 312, 1);
+    assert.ok(candidates.length > 0);
+    for (const [cx, cy] of candidates) {
+      assert.ok(cx >= 58 && cx <= 302);
+      assert.ok(cy >= 11 && cy <= 301);
+      assert.ok(Math.abs(cy - y) >= 26);
+    }
+  }
+});
+
+test("a roof near the top edge gets a short leader above it before a label over its neighbor", () => {
+  const [[, y]] = roofLabelPositions([280, 37], 80, 22, 360, 304, 1);
+  assert.ok(y < 37 && y >= 15);
+});
+
+test("only confirmed PLATEAU landmarks can lead to station diagram exits", () => {
+  const links = districtLandmarks.map((place) => {
+    const link = stationLink(data, place);
+    return [place.id, link?.exit.code, link?.exit.levelId, link?.relationship];
+  });
+  assert.deepEqual(links, [
+    ["hikarie", "B5", "B2", "direct"],
+    ["stream", "C2", "B2", "direct"],
+    ["mark-city", "A5", "B1", "toward"],
+    ["cerulean", undefined, undefined, undefined],
+  ]);
+  assert.equal(new Set(districtLandmarks.map((place) => place.gmlId)).size, 4);
+  assert.equal(
+    stationLink({ ...data, exits: [] }, districtLandmarks[0]),
+    undefined,
+  );
+});
+
+test("GSI pale tiles cover the Blender origin with north on negative Z", () => {
+  const tiles = districtTiles();
+  assert.equal(new Set(tiles.map((t) => t.url)).size, 16);
+  const central = tiles.find((t) => t.url.endsWith("/17/116399/51623.png"))!;
+  assert.ok(Math.abs(central.x + 74.61) < 0.1);
+  assert.ok(Math.abs(central.z + 34.74) < 0.1);
+  const east = tiles.find((t) => t.url.endsWith("/17/116400/51623.png"))!;
+  const north = tiles.find((t) => t.url.endsWith("/17/116399/51622.png"))!;
+  assert.ok(Math.abs(east.x - central.x - central.width) < 1e-6);
+  assert.ok(Math.abs(central.z - north.z - central.width) < 1e-6);
+});
+
+test("Mark City and Cerulean Tower pins stay distinct at phone width", () => {
+  const first = cityLabelPosition(72, 260, 60, 28, 360, []);
+  const second = cityLabelPosition(137, 284, 88, 28, 360, [first!]);
+  assert.ok(first && second);
+  assert.ok(
+    second.y - second.h >= first.y + 4 || first.y - first.h >= second.y + 4,
+  );
+  const edge = cityLabelPosition(350, 200, 118, 32, 360, []);
+  assert.ok(edge && edge.x + 59 <= 360);
+});
+
+test("B2 interior decorations belong to the concourse and avoid connector openings", () => {
+  const room = data.spaces.find((space) => space.id === b2Interior.spaceId)!;
+  assert.equal(room.levelId, "B2");
+  const openings = getSpaceOpenings(data, room);
+  for (const position of [
+    ...b2Interior.columns,
+    ...b2Interior.gates,
+    ...b2Interior.signs,
+    ...b2Interior.tactile,
+  ]) {
+    assert.ok(
+      pointInPolygon(position, room.polygon),
+      `Decoration outside concourse: ${position}`,
+    );
+    assert.ok(
+      openings.every((hole) => !pointInPolygon(position, hole)),
+      `Decoration in connector opening: ${position}`,
+    );
+  }
+});
+
+test("B2 fixture corners stay on the floor and clear connector openings", () => {
+  const room = data.spaces.find((space) => space.id === b2Interior.spaceId)!;
+  const holes = getSpaceOpenings(data, room);
+  const fixtures = [
+    { positions: b2Interior.columns, width: 2.7, depth: 2.7 },
+    { positions: b2Interior.gates, width: 1.25, depth: 4.5 },
+    { positions: b2Interior.signs, width: 8.5, depth: 0.7 },
+    { positions: b2Interior.tactile, width: 6.8, depth: 1.55 },
+  ];
+  for (const { positions, width, depth } of fixtures) {
+    for (const [x, z] of positions) {
+      for (const dx of [-width / 2, width / 2]) {
+        for (const dz of [-depth / 2, depth / 2]) {
+          const corner = [x + dx, z + dz] as const;
+          assert.ok(pointInPolygon(corner, room.polygon));
+          assert.ok(holes.every((hole) => !pointInPolygon(corner, hole)));
+        }
+      }
+    }
+  }
+});
+
+import {
+  findWalk,
+  type Network,
+  type Stop,
+  filterStops,
+} from "../src/lib/mobility";
+const waypoints: Network["nodes"] = [
+  [0, 0, 0],
+  [20, 0, 0],
+  [20, 6, 1],
+  [20, 6, -1],
+  [20, 23, 1],
+];
+const network: Network = {
+  nodes: waypoints,
+  lines: [
+    ["walk", [0, 1], 0],
+    ["steps", [1, 2], 1],
+    ["walk", [2, 4], 0],
+  ],
+  areas: [],
+  stops: [],
+  date: "2026-01-01",
+};
+function stop(id: number, kind: Stop["kind"] = "exit"): Stop {
+  const [x, z, l] = waypoints[id];
+  return {
+    id: "node/" + id,
+    x,
+    z,
+    levels: [l],
+    kind,
+    ref: "B" + id,
+    name: "Hachiko",
+    ja: "ハチ公口",
+    lat: 35,
+    lon: 139,
+    access: [id],
+  };
+}
+test("walks follow connected paths with one-way stairs and respect unmapped gaps", () => {
+  const walk = findWalk(network, stop(0), stop(4))!;
+  assert.deepEqual(walk.path, [0, 1, 2, 4]);
+  assert.equal(walk.metres, 43);
+  assert.equal(walk.steps, true);
+  assert.equal(findWalk(network, stop(4), stop(0)), null);
+  assert.equal(findWalk(network, stop(0), stop(3)), null);
+  assert.equal(findWalk(network, stop(0), { ...stop(4), access: [] }), null);
+  assert.equal(findWalk(network, stop(0), stop(0)), null);
+});
+test("find exits and buses by full-width code, name or local floor", () => {
+  const stops = [stop(1), stop(2, "bus")];
+  assert.deepEqual(filterStops(stops, "bus", "Ｂ２", null), [stops[1]]);
+  assert.deepEqual(filterStops(stops, "all", "ハチ公", 0), [stops[0]]);
+  assert.deepEqual(filterStops(stops, "exit", "hachiko", 1), []);
 });

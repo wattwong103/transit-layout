@@ -1,0 +1,241 @@
+import type { Area } from "@/lib/shibuya";
+import { kinds, title, type Stop, type Walk } from "@/lib/mobility";
+import type { ReactNode } from "react";
+
+const airport = "https://www.tokyubus.co.jp/airport/de-shibuyamark.html";
+const bays =
+  "https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240084";
+const basta = "https://www.jrbuskanto.co.jp/jwp/bus_stop/shinjuku_basta";
+const mark = "https://www.tokyubus.co.jp/airport/terminal/pdf/smc_guide_jp.pdf";
+const kusatsu =
+  "https://www.tokyubus.co.jp/highway/omnibus/high-shibuyakusatsu.html";
+const guides: Record<Area, string[][]> = {
+  shibuya: [
+    ["Tokyu bays", bays],
+    ["JR East", "https://www.jreast.co.jp/estation/stations/808.html"],
+    ["Metro", "https://www.tokyometro.jp/station/shibuya/index.html"],
+    [
+      "Tokyu rail",
+      "https://www.tokyu.co.jp/railway/station_map/pdf/ty01-shibuya_2.pdf",
+    ],
+    [
+      "Keio",
+      "https://www.keio.co.jp/assets/pdf/global/routes/stations/shibuya/k55_shibuya.pdf",
+    ],
+    [
+      "Tokyu buses",
+      "https://www.tokyubus.co.jp/route/routemap/digital/pdf/jp_01_shibuya.pdf",
+    ],
+    ["Haneda", airport],
+    ["Mark City", mark],
+    ["Kusatsu", kusatsu],
+  ],
+  tokyo: [
+    ["JR East", "https://www.jreast.co.jp/estation/stations/1039.html"],
+    ["JR coaches", "https://www.jrbuskanto.co.jp/jwp/bus_stop/tokyo"],
+    ["Yaesu", "https://bt-tokyoyaesu.com/howtoride/"],
+  ],
+  shinjuku: [
+    ["JR East", "https://www.jreast.co.jp/estation/stations/866.html"],
+    ["Busta", basta],
+  ],
+};
+function Link({ url, children }: { url: string; children: ReactNode }) {
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer">
+      {children} ↗
+    </a>
+  );
+}
+export function Guides({ area }: { area: Area }) {
+  return (
+    <div className="guides">
+      <strong>Operator maps</strong>
+      <Link
+        url={"https://www.kotsu.metro.tokyo.jp/bus/noriba/" + area + ".html"}
+      >
+        Toei buses
+      </Link>
+      {guides[area].map(([label, url]) => (
+        <Link key={label} url={url}>
+          {label}
+        </Link>
+      ))}
+    </div>
+  );
+}
+// Keep signposted floors separate from zero-based and inconsistently tagged OSM levels.
+const shibuyaLines: Record<string, string> = {
+  "relation/18546084": "JR Yamanote",
+  "relation/18546085": "JR Saikyo · Shonan-Shinjuku",
+  "way/759134298": "Tokyo Metro Ginza",
+  "way/1349961222": "Keio Inokashira",
+  "way/1349961223": "Keio Inokashira",
+  "way/664527469": "Den-en-toshi · Hanzomon",
+  "way/664527472": "Den-en-toshi · Hanzomon",
+  "way/664521490": "Toyoko · Fukutoshin",
+  "way/664521491": "Toyoko · Fukutoshin",
+  "way/664411290": "Toyoko · Fukutoshin",
+  "way/664411289": "Toyoko · Fukutoshin",
+};
+export function withGuide(s: Stop): Stop {
+  if (s.kind === "platform" && shibuyaLines[s.id])
+    return { ...s, name: shibuyaLines[s.id] };
+  if (s.id === "node/1681588685" || s.id === "node/12336491231")
+    return {
+      ...s,
+      note: "Legacy exit number · Check current signs",
+      guide: "https://www.tokyometro.jp/station/shibuya/index.html",
+    };
+  if (s.id === "node/2619511165")
+    return {
+      ...s,
+      name: "Mark City",
+      ref: "91;92",
+      routes: "Bay 91 Kusatsu · Bay 92 Haneda",
+      note: "From A5b follow Mark City signs to 5F. Terminal pin only",
+      guide: mark,
+      signed: "5F",
+    };
+  if (s.id === "node/8007279055")
+    return {
+      ...s,
+      name: "Shibuya Fukuras · Haneda / Narita",
+      note: "Fukuras · 1F",
+      guide: airport,
+      signed: "1F",
+      kind: "coach",
+    };
+  if (s.id === "node/2272400798")
+    return {
+      ...s,
+      name: "Hachiko Bus · East Exit",
+      routes: "Bay 60 · Ebisu / Daikanyama",
+      note: "Approximate stop. Verify bay 60 on the Tokyu map",
+      guide: bays,
+    };
+  if (s.ja === "バスタ新宿" && s.ref)
+    return {
+      ...s,
+      name: "Busta Shinjuku",
+      note: "Departures on 4F · Check board",
+      guide: basta,
+      signed: "4F",
+    };
+  return s;
+}
+export function secondary(s: Stop) {
+  return (
+    [
+      title(s) !== s.name ? s.name : null,
+      s.name !== s.ja ? s.ja : null,
+      s.signed,
+      s.routes,
+      s.kind === "station" ? s.operator : null,
+      s.kind === "station" ? s.ref : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || kinds[s.kind]
+  );
+}
+function directions(to: Stop, from: Stop | null, mode: string) {
+  const params = new URLSearchParams({
+    api: "1",
+    destination: [to.lat, to.lon].join(","),
+    travelmode: mode,
+  });
+  if (from) params.set("origin", [from.lat, from.lon].join(","));
+  return "https://www.google.com/maps/dir/?" + params.toString();
+}
+export function Trip({
+  remote,
+  from,
+  to,
+  walk,
+  begin,
+  clear,
+  swap,
+  choose,
+  diagram,
+}: {
+  remote?: string;
+  from: Stop | null;
+  to: Stop | null;
+  walk: Walk | null;
+  begin: () => void;
+  clear: () => void;
+  swap: () => void;
+  choose: () => void;
+  diagram?: () => void;
+}) {
+  const s = to || from;
+  if (!s) return null;
+  const pair = from && to;
+  return (
+    <section className="trip" aria-label="Transfer details">
+      <button className="city-clear" onClick={clear} aria-label="Clear trip">
+        ×
+      </button>
+      <div aria-live="polite">
+        <strong>
+          {remote && remote + " · "}
+          {from && title(from)}
+          {from && " → "}
+          {to ? title(to) : "Choose a destination"}
+        </strong>
+        <p>
+          {kinds[s.kind]} · {secondary(s)}{" "}
+          {s.operator &&
+            s.kind !== "station" &&
+            " · " + s.operator.split(";")[0]}
+        </p>
+        {s.note && (
+          <p>
+            {s.note} · {s.guide && <Link url={s.guide}>Guide</Link>}
+          </p>
+        )}
+        {from && !to && (
+          <p>Pick another place here or switch stations above.</p>
+        )}
+        {pair && remote && (
+          <p>Open Transit for connections between stations.</p>
+        )}
+        {pair &&
+          !remote &&
+          (walk ? (
+            <p>
+              <b>~{walk.metres} m</b> on mapped paths
+              {walk.steps ? " · stairs" : ""}
+              {walk.lift ? " · lift" : ""}.{" "}
+              {walk.gaps.some(Boolean) &&
+                "Unmapped ends " + walk.gaps.join(" / ") + " m. "}
+              Check gates and signs.
+            </p>
+          ) : (
+            <p>
+              No connected walk found. Check external directions and station
+              signs.
+            </p>
+          ))}
+      </div>
+      <div className="trip-actions">
+        {!from ? (
+          <button onClick={begin}>Start here</button>
+        ) : pair ? (
+          <button onClick={swap}>⇄ Reverse</button>
+        ) : (
+          <button onClick={choose}>Find end</button>
+        )}
+        {diagram && <button onClick={diagram}>Diagram</button>}
+        {(!from || pair) && (
+          <>
+            <Link url={directions(s, from, "walking")}>Walk</Link>
+            <Link url={directions(s, from, "transit")}>Transit</Link>
+            <Link url={directions(s, from, "driving")}>Drive</Link>
+          </>
+        )}
+        <Link url={"https://www.openstreetmap.org/" + s.id}>OSM</Link>
+      </div>
+    </section>
+  );
+}

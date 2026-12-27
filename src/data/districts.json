@@ -1,0 +1,26 @@
+{
+  "shibuya": {
+    "lat": 35.6581,
+    "lon": 139.7016,
+    "buildings": 489,
+    "name": "Shibuya",
+    "ja": "渋谷",
+    "source": "13113-shibuya-ku"
+  },
+  "tokyo": {
+    "lat": 35.6812,
+    "lon": 139.7671,
+    "buildings": 175,
+    "name": "Tokyo",
+    "ja": "東京",
+    "source": "13101-chiyoda-ku"
+  },
+  "shinjuku": {
+    "lat": 35.6896,
+    "lon": 139.7006,
+    "buildings": 436,
+    "name": "Shinjuku",
+    "ja": "新宿",
+    "source": "13104-shinjuku-ku"
+  }
+}

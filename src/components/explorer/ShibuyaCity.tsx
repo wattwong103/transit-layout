@@ -1,0 +1,630 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import districts from "@/data/districts.json";
+import { explorerData } from "@/data/explorer";
+import {
+  base,
+  places,
+  stationLink,
+  type Area,
+  type Landmark,
+} from "@/lib/shibuya";
+import {
+  filterStops,
+  approach,
+  type Endpoint,
+  findWalk,
+  kinds,
+  title,
+  type Filter,
+  type Network,
+  type Stop,
+} from "@/lib/mobility";
+import { mountCity, type CityMode, type CityStatus } from "./shibuyaScene";
+import { Guides, Trip, secondary, withGuide } from "./TransferGuide";
+import type { ExplorerExit } from "@/types/explorer";
+
+type Props = {
+  origin: Endpoint | null;
+  arrival: Endpoint | null;
+  setOrigin: (value: Endpoint | null) => void;
+  setArrival: (value: Endpoint | null) => void;
+  reverse: () => void;
+  area: Area;
+  initialPlace: Landmark | null;
+  panelOpen: boolean;
+  closePanel: () => void;
+  openPanel: () => void;
+  openStation: (exit?: ExplorerExit) => void;
+};
+
+export default function ShibuyaCity({
+  area,
+  origin,
+  arrival,
+  setOrigin,
+  setArrival,
+  reverse,
+  initialPlace,
+  panelOpen,
+  closePanel,
+  openPanel,
+  openStation,
+}: Props) {
+  const district = districts[area];
+  const dataUrl = base + area + "-mobility.json";
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<ReturnType<typeof mountCity>>();
+  const [model, setModel] = useState<CityStatus>("loading");
+  const [map, setMap] = useState<CityStatus>("loading");
+  const [mode, setMode] = useState<CityMode>(origin ? "transfer" : "3d");
+  const [place, setPlace] = useState<Landmark | null>(initialPlace);
+  const [opacity, setOpacity] = useState(100);
+  const [labels, setLabels] = useState(true);
+  const [attempt, retry] = useState(0);
+  const [net, setNet] = useState<Network | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [filter, setFilter] = useState<Filter>("exit");
+  const [query, setQuery] = useState("");
+  const [level, setLevel] = useState<number | null>(null);
+  const from = approach(area, origin);
+  const to = approach(area, arrival);
+  function setFrom(stop: Stop | null) {
+    setOrigin(stop ? { area, stop } : null);
+  }
+  function setTo(stop: Stop | null) {
+    setArrival(stop ? { area, stop } : null);
+  }
+  const link = place && stationLink(explorerData, place);
+  const street = mode === "3d" || mode === "top";
+  const stopList = useMemo(() => net?.stops.map(withGuide) ?? [], [net]);
+  const results = useMemo(
+    () => filterStops(stopList, filter, query, level),
+    [stopList, filter, query, level],
+  );
+  const levels = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          stopList
+            .flatMap((s) => s.levels)
+            .concat(net?.nodes.map((p) => p[2]).filter(Number.isInteger) ?? []),
+        ),
+      ).sort((a, b) => b - a),
+    [stopList, net],
+  );
+  const markers = useMemo(
+    () =>
+      [
+        to,
+        from,
+        ...results.filter((s) => s.id !== from?.id && s.id !== to?.id),
+      ].filter((s): s is Stop => !!s),
+    [from, to, results],
+  );
+  const walk = useMemo(
+    () => (net && from && to ? findWalk(net, from, to) : null),
+    [net, from, to],
+  );
+  const exit =
+    area === "shibuya" &&
+    to?.kind === "exit" &&
+    explorerData.exits.find((e) => e.code === to.ref.replace(/[abc]$/, ""));
+  const diagramOnly =
+    area === "shibuya" &&
+    net &&
+    (filter === "exit" || filter === "all") &&
+    level === null
+      ? explorerData.exits.filter(
+          (e) =>
+            !stopList.some(
+              (s) =>
+                s.kind === "exit" && s.ref.replace(/[abc]$/, "") === e.code,
+            ) &&
+            ("exit " + e.code + " " + e.name)
+              .toLowerCase()
+              .includes(query.normalize("NFKC").trim().toLowerCase()),
+        )
+      : [];
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setFailed(false);
+    fetch(dataUrl, { signal: controller.signal })
+      .then((r) => {
+        if (!r.ok) throw Error("Missing transfer data");
+        return r.json();
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) setNet(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [attempt, dataUrl]);
+  useEffect(() => {
+    setModel("loading");
+    setMap("loading");
+    try {
+      scene.current = mountCity(
+        canvas.current!,
+        area,
+        setModel,
+        setMap,
+        setPlace,
+      );
+    } catch {
+      setModel("error");
+      setMap("error");
+    }
+    return () => {
+      scene.current?.dispose();
+      scene.current = undefined;
+    };
+  }, [area, attempt]);
+  useEffect(() => {
+    scene.current?.locate(
+      from,
+      to,
+      net && walk ? walk.path.map((i) => net.nodes[i]) : [],
+    );
+    scene.current?.show(mode, place);
+  }, [mode, place, attempt, from, to, walk, net]);
+  useEffect(() => {
+    scene.current?.layer(net, level, walk, street);
+  }, [net, level, walk, street, attempt]);
+  useEffect(() => {
+    scene.current?.setOpacity(opacity / 100);
+  }, [opacity, attempt]);
+  useEffect(() => {
+    scene.current?.refreshMarkers();
+  }, [markers, street, labels, model, attempt]);
+
+  function clear() {
+    setFrom(null);
+    setTo(null);
+    setPlace(null);
+    setLevel(null);
+  }
+  function switchMode(next: CityMode) {
+    closePanel();
+    if (next === "3d" || next === "top") {
+      setFrom(null);
+      setTo(null);
+      setLevel(null);
+    } else setPlace(null);
+    setMode(next);
+  }
+  function reset() {
+    clear();
+    setOpacity(100);
+    setLabels(true);
+    setQuery("");
+    setFilter("exit");
+    closePanel();
+    scene.current?.locate(null, null);
+    scene.current?.show(mode, null);
+  }
+  function choose(p: Landmark | null) {
+    closePanel();
+    setPlace(p);
+    if (p === place) scene.current?.show(mode, p);
+  }
+  function select(stop: Stop) {
+    if (stop.id === from?.id) return;
+    if (origin) setLevel(null);
+    setTo(stop);
+    closePanel();
+    if (stop === to) scene.current?.show(mode, null);
+  }
+  function begin() {
+    setFrom(to);
+    setTo(null);
+    setQuery("");
+    setFilter("bus");
+    setLevel(null);
+    openPanel();
+  }
+  const filters = (
+    <div className="transit-filters">
+      <select
+        value={filter}
+        aria-label="Transport type"
+        onChange={(e) => {
+          setFilter(e.target.value as Filter);
+          setQuery("");
+        }}
+      >
+        <option value="all">All places</option>
+        {Object.entries(kinds).map(([key, text]) => (
+          <option key={key} value={key}>
+            {text}
+          </option>
+        ))}
+      </select>
+      <select
+        value={level ?? "all"}
+        aria-label="Mapped level"
+        onChange={(e) => {
+          setLevel(e.target.value === "all" ? null : Number(e.target.value));
+          setTo(null);
+        }}
+      >
+        <option value="all">All levels</option>
+        {levels.map((l) => (
+          <option key={l} value={l}>
+            Level {l}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+  return (
+    <div className="explorer-workspace city-workspace">
+      <aside
+        className={"explorer-sidebar " + (panelOpen ? "is-open" : "")}
+        aria-label={district.name + " guide"}
+      >
+        <div className="sidebar-intro">
+          <span className="eyebrow">TOKYO　 /　 {district.ja}駅</span>
+          <h1>{district.name} Station</h1>
+        </div>
+        {street ? (
+          <>
+            <button
+              className="city-station"
+              onClick={() => switchMode("transfer")}
+            >
+              Find exits &amp; transfers <span>→</span>
+            </button>
+            <h2 className="city-list-title">Landmarks</h2>
+            {places[area].map((p, i) => {
+              const route = stationLink(explorerData, p);
+              return (
+                <button
+                  key={p.id}
+                  className="place-row"
+                  aria-pressed={place === p}
+                  onClick={() => choose(p)}
+                >
+                  <span className="place-number">0{i + 1}</span>
+                  <span className="place-info">
+                    <strong>{p.name}</strong>
+                    <small lang="ja">{p.ja}</small>
+                  </span>
+                  {route ? (
+                    <span className="exit-chip">{route.exit.code}</span>
+                  ) : (
+                    <span className="row-arrow">↗</span>
+                  )}
+                </button>
+              );
+            })}
+            {area === "shibuya" && (
+              <button className="diagram-link" onClick={() => openStation()}>
+                Explore the station diagram →
+              </button>
+            )}
+            <Guides area={area} />
+            <details className="map-notes">
+              <summary>
+                About this model <span>＋</span>
+              </summary>
+              <p>
+                PLATEAU 2023 CityGML buildings use level of detail 2 with
+                illustrative colors and flat bases. Street widths are
+                illustrative.
+              </p>
+              <p>
+                The Shibuya diagram shows schematic connections. For current
+                routes, follow operator signs.
+              </p>
+            </details>
+          </>
+        ) : (
+          <>
+            <div className="search-directory">
+              <label htmlFor="transfer-search">
+                {origin
+                  ? "From " +
+                    districts[origin.area].name +
+                    " · " +
+                    title(origin.stop) +
+                    " · Choose destination"
+                  : "Find a stop, exit or platform"}
+              </label>
+              <input
+                id="transfer-search"
+                type="search"
+                value={query}
+                placeholder="Search by name, number or route"
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  if (!query) setFilter("all");
+                }}
+              />
+              {filters}
+            </div>
+            <Guides area={area} />
+            <p className="data-note">
+              Mapped levels can differ from floor signs. Confirm bays, gates and
+              access with the operator.{" "}
+              <a href={dataUrl} download>
+                OSM data · {net?.date} · ODbL
+              </a>
+            </p>
+            <div className="result-total">
+              {results.length} mapped places
+              {diagramOnly.length > 0 &&
+                " · " + diagramOnly.length + " diagram only"}
+            </div>
+            {diagramOnly.map((e) => (
+              <button
+                className="place-row result"
+                key={e.id}
+                onClick={() => openStation(e)}
+              >
+                <span className="place-info">
+                  <strong>
+                    Exit {e.code} · {e.name}
+                  </strong>
+                  <small>Diagram only · Position unverified</small>
+                </span>
+                <span>→</span>
+              </button>
+            ))}
+            {results.map((s) => (
+              <button
+                key={s.id}
+                className="place-row result"
+                data-kind={s.kind}
+                disabled={from?.id === s.id}
+                aria-pressed={s.id === to?.id}
+                onClick={() => select(s)}
+              >
+                <span className="kind-dot" />
+                <span className="place-info">
+                  <strong>{title(s)}</strong>
+                  <small>{secondary(s)}</small>
+                </span>
+                <span className="row-arrow">↗</span>
+              </button>
+            ))}
+            {!results.length && net && (
+              <button
+                className="diagram-link"
+                onClick={() => {
+                  setQuery("");
+                  setFilter("all");
+                  setLevel(null);
+                }}
+              >
+                Clear filters
+              </button>
+            )}
+          </>
+        )}
+      </aside>
+      <section
+        className="city-stage"
+        aria-label={"Interactive " + district.name + " district"}
+      >
+        <div className="city-toolbar">
+          <div role="group" aria-label="District view">
+            {(["3d", "top", "transfer", "map"] as const).map((m, i) => (
+              <button
+                key={m}
+                aria-pressed={mode === m}
+                onClick={() => switchMode(m)}
+              >
+                {["3D city", "Top", "Transfers", "Map"][i]}
+              </button>
+            ))}
+          </div>
+          <button
+            className="city-reset"
+            aria-label="Reset district view"
+            onClick={reset}
+          >
+            ↺ <span>Reset</span>
+          </button>
+        </div>
+        {!street && (
+          <div className="map-filters">
+            {filters}
+            <button onClick={openPanel}>Search</button>
+          </div>
+        )}
+        <div className="city-viewport">
+          <canvas
+            key={attempt}
+            ref={canvas}
+            aria-label={
+              district.name +
+              " on the GSI map. Drag to orbit and zoom to inspect."
+            }
+          />
+          <div hidden={!labels || !street || model !== "ready"}>
+            {places[area].map((p) => (
+              <button
+                key={p.id}
+                className="city-pin"
+                data-landmark={p.id}
+                aria-pressed={place === p}
+                onClick={() => choose(p)}
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
+          {!street &&
+            markers.map((s) => (
+              <button
+                key={s.id}
+                className="stop-pin"
+                data-stop={s.id}
+                data-kind={s.kind}
+                data-x={s.x}
+                data-z={s.z}
+                data-l={
+                  level !== null && s.levels.includes(level)
+                    ? level
+                    : s.levels.includes(0)
+                      ? 0
+                      : (s.levels[0] ?? 0)
+                }
+                data-ref={s.ref}
+                data-endpoint={s === from ? "A" : s === to ? "B" : undefined}
+                aria-label={title(s) + " · " + secondary(s)}
+                title={title(s) + " · " + secondary(s)}
+                onClick={() => select(s)}
+              >
+                {s === from
+                  ? "A"
+                  : s === to && origin
+                    ? "B"
+                    : s.ref.replaceAll(";", "/") || "•"}
+              </button>
+            ))}
+        </div>
+        {(street ? model === "loading" : !net && !failed) && (
+          <div className="city-message" role="status">
+            Loading {district.name}…
+          </div>
+        )}
+        {((model === "error" && (street || !scene.current)) ||
+          (!street && failed)) && (
+          <div className="city-message" role="alert">
+            This layer is unavailable.{" "}
+            <button onClick={() => retry((v) => v + 1)}>Retry</button>
+          </div>
+        )}
+        <div className="city-controls">
+          {place && (
+            <div className="city-detail">
+              <div>
+                <strong>{place.name}</strong>
+                <small>
+                  {link
+                    ? link.relationship === "direct"
+                      ? "Direct station connection"
+                      : "Exit toward this landmark"
+                    : place.ja}
+                </small>
+              </div>
+              {link && (
+                <button
+                  className="city-open-exit"
+                  onClick={() => openStation(link.exit)}
+                >
+                  View {link.exit.code} · {link.exit.levelId} →
+                </button>
+              )}
+              <button
+                className="city-clear"
+                aria-label="Clear landmark"
+                onClick={() => choose(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
+          {street && model === "ready" && (
+            <div className="city-options">
+              <label>
+                Buildings
+                <input
+                  type="range"
+                  aria-label="Building opacity"
+                  min="10"
+                  max="100"
+                  step="5"
+                  value={opacity}
+                  onChange={(e) => setOpacity(Number(e.target.value))}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={labels}
+                  onChange={(e) => setLabels(e.target.checked)}
+                />
+                Labels
+              </label>
+            </div>
+          )}
+          {!street &&
+            (origin || to ? (
+              <Trip
+                from={origin?.stop ?? null}
+                remote={
+                  origin && !from ? districts[origin.area].name : undefined
+                }
+                to={to}
+                walk={walk}
+                begin={begin}
+                clear={clear}
+                swap={reverse}
+                choose={openPanel}
+                diagram={exit ? () => openStation(exit) : undefined}
+              />
+            ) : (
+              <div
+                className="legend"
+                title="Mapped paths, stairs, tracks and platform surfaces"
+              >
+                <span>Walk</span>
+                <span>Stairs</span>
+                <span>Rail</span>
+                <span>Platform</span>
+              </div>
+            ))}
+        </div>
+        <footer className="city-footer">
+          <span role="status">
+            {map === "error"
+              ? "GSI tiles unavailable"
+              : map === "loading"
+                ? "Loading GSI map…"
+                : street
+                  ? district.buildings + " buildings · Flat ground"
+                  : mode === "map"
+                    ? "North up · Check signs"
+                    : "Levels separated for clarity"}
+          </span>
+          <span>
+            <a
+              href={
+                "https://www.geospatial.jp/ckan/dataset/plateau-" +
+                district.source +
+                "-2023"
+              }
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              Tokyo / PLATEAU 2023
+            </a>{" "}
+            ·{" "}
+            <a
+              href="https://maps.gsi.go.jp/development/ichiran.html"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              GSI 地理院タイル
+            </a>{" "}
+            ·{" "}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              © OpenStreetMap contributors
+            </a>
+          </span>
+        </footer>
+      </section>
+    </div>
+  );
+}
