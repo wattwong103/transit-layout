@@ -71,7 +71,11 @@ export type Network = {
   date: string;
   nodes: Point[];
   lines: [WalkKind | "road" | "rail" | "wall" | "passage", number[], number][];
-  areas: ["platform" | "concourse" | "terminal", Point[]][];
+  areas: [
+    "platform" | "platformEdge" | "concourse" | "terminal",
+    Point[],
+    string,
+  ][];
   stops: Stop[];
 };
 export function filterStops(
@@ -82,10 +86,19 @@ export function filterStops(
 ) {
   const search = query.normalize("NFKC").trim().toLowerCase();
   const bay = /^bay\s+([a-z]?\d+)$/.exec(search)?.[1];
+  const track = /^platform\s+(\d+)$/.exec(search)?.[1];
   const terms = search.split(/\s+/);
   return stops.filter((s) => {
     if (kind !== "all" && s.kind !== kind) return false;
     if (level !== null && !s.levels.includes(level)) return false;
+    if (track)
+      return (
+        s.kind === "platform" &&
+        s.ref
+          .normalize("NFKC")
+          .split(";")
+          .some((value) => value.match(/\d+$/)?.[0] === track)
+      );
     if (bay)
       return (
         (s.kind === "bus" || s.kind === "coach") &&

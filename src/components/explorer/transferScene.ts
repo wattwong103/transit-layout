@@ -8,6 +8,7 @@ export function transferLayer(
   level: number | null,
   walk: Walk | null,
   street: boolean,
+  selectedPlatform?: string,
 ) {
   const group = new T.Group();
   const batches = new Map<string, number[]>();
@@ -81,16 +82,23 @@ export function transferLayer(
     );
   }
   if (!street) {
-    for (const [type, points] of net.areas) {
+    for (const [type, points, id] of net.areas) {
       const l = points[0][2];
       if (level !== null && level !== l) continue;
       const height = levelHeight * l + (type === "concourse" ? 0.18 : 0.24);
       const color =
-        type === "platform"
-          ? "#eab75c"
-          : type === "terminal"
-            ? "#b4b9db"
-            : "#c8ded4";
+        selectedPlatform && id === selectedPlatform
+          ? "#ad3e23"
+          : type === "platform" || type === "platformEdge"
+            ? "#eab75c"
+            : type === "terminal"
+              ? "#b4b9db"
+              : "#c8ded4";
+      if (type === "platformEdge") {
+        for (let i = 1; i < points.length; i++)
+          strip(points[i - 1], points[i], 2.4, color, 0.24);
+        continue;
+      }
       const outline = points.map(([x, z]) => new T.Vector2(x, z));
       for (const tri of T.ShapeUtils.triangulateShape(outline, [])) {
         for (const i of tri)
@@ -139,7 +147,8 @@ export function transferLayer(
   batches.forEach((xyz, color) => {
     const geometry = new T.BufferGeometry();
     geometry.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
-    const highlight = color === "#c32056" || color === "#ffffff";
+    const selected = color === "#ad3e23";
+    const highlight = selected || color === "#c32056" || color === "#ffffff";
     const mesh = new T.Mesh(
       geometry,
       new T.MeshBasicMaterial({
@@ -149,7 +158,8 @@ export function transferLayer(
         transparent: highlight,
       }),
     );
-    if (highlight) mesh.renderOrder = color === "#ffffff" ? 5 : 6;
+    if (highlight)
+      mesh.renderOrder = selected ? 4 : color === "#ffffff" ? 5 : 6;
     group.add(mesh);
   });
   return group;

@@ -24,6 +24,38 @@ import assert from "node:assert/strict";
 import { b2Interior } from "../src/data/interior";
 import { approach, floorFocus, networkFrame } from "../src/lib/mobility";
 import { boardingGuide } from "../src/lib/boarding";
+import { platformGuide } from "../src/lib/platforms";
+
+test("platform searches distinguish stations, operators and paired tracks", () => {
+  const platform = (id: string, ref: string) =>
+    platformGuide({ ...stop(0, "platform"), id, ref });
+  const yamanote = platform("relation/18546084", "1;2");
+  const chuo = platform("relation/12550238", "1;2");
+  const keiyo = platform("way/682970623", "京葉1;京葉2");
+  const limited = platform("way/155285277", "9;10");
+  const stops = [yamanote, chuo, keiyo, limited];
+  assert.match(yamanote.note!, /Shinjuku/);
+  assert.match(chuo.guide!, /1039/);
+  assert.deepEqual(filterStops(stops, "platform", "山手線", null), [yamanote]);
+  assert.deepEqual(filterStops(stops, "platform", "Platform ２", null), [
+    yamanote,
+    chuo,
+    keiyo,
+  ]);
+  assert.deepEqual(filterStops(stops, "all", "platform 1", null), [
+    yamanote,
+    chuo,
+    keiyo,
+  ]);
+  assert.deepEqual(filterStops(stops, "all", "Keiyo Maihama", null), [keiyo]);
+  assert.match(limited.name, /Chuo/);
+  assert.equal(platform("way/155285277", "10;11").guide, undefined);
+  assert.equal(platform("way/664527472", "2").signed, "B3F");
+  assert.equal(platform("way/664521491", "4").signed, "B5F");
+  assert.match(platform("way/670713242", "1").name, /Toei/);
+  assert.match(platform("way/670711179", "1").name, /Marunouchi/);
+  assert.match(platform("way/661300620", "3").name, /Otemachi/);
+});
 
 test("a destination finds the right Shibuya bay without changing unrelated or renumbered stops", () => {
   const bay = {

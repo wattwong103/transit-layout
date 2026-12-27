@@ -1,7 +1,7 @@
 // Keep OSM-derived data in a separate downloadable database (ODbL).
 const rad = Math.PI / 180;
 const round = (n) => Math.round(n * 100) / 100;
-export const formatVersion = 3;
+export const formatVersion = 5;
 const isWalkable = (kind) =>
   ["walk", "steps", "crossing", "escalator"].includes(kind);
 function levels(t) {
@@ -205,7 +205,17 @@ export function compile(osm, origin) {
     if (area)
       for (const ring of loops) {
         if (ring.length >= 4 && same(ring[0], ring.at(-1)))
-          areas.push([area, ring.slice(0, -1).map((p) => local(p, lv[0]))]);
+          areas.push([
+            area,
+            ring.slice(0, -1).map((p) => local(p, lv[0])),
+            e.type + "/" + e.id,
+          ]);
+        else if (area === "platform" && ring.length >= 2)
+          areas.push([
+            "platformEdge",
+            ring.map((p) => local(p, lv[0])),
+            e.type + "/" + e.id,
+          ]);
       }
     const pts = loops.flat();
     if (!kind || !pts.length) continue;

@@ -1,4 +1,5 @@
 import type { Area } from "@/lib/shibuya";
+import { platformGuide } from "@/lib/platforms";
 import { boardingGuide, tokyu as bays, keio } from "@/lib/boarding";
 import {
   kinds,
@@ -70,24 +71,9 @@ export function Guides({ area }: { area: Area }) {
     </div>
   );
 }
-// Keep signposted floors separate from zero-based and inconsistently tagged OSM levels.
-const shibuyaLines: Record<string, string> = {
-  "relation/18546084": "JR Yamanote",
-  "relation/18546085": "JR Saikyo · Shonan-Shinjuku",
-  "way/759134298": "Tokyo Metro Ginza",
-  "way/1349961222": "Keio Inokashira",
-  "way/1349961223": "Keio Inokashira",
-  "way/664527469": "Den-en-toshi · Hanzomon",
-  "way/664527472": "Den-en-toshi · Hanzomon",
-  "way/664521490": "Toyoko · Fukutoshin",
-  "way/664521491": "Toyoko · Fukutoshin",
-  "way/664411290": "Toyoko · Fukutoshin",
-  "way/664411289": "Toyoko · Fukutoshin",
-};
 export function withGuide(s: Stop): Stop {
   if (s.dropOff) return boardingGuide(s);
-  if (s.kind === "platform" && shibuyaLines[s.id])
-    return { ...s, name: shibuyaLines[s.id] };
+  if (s.kind === "platform") return platformGuide(s);
   if (s.id === "node/1681588685" || s.id === "node/12336491231")
     return {
       ...s,

@@ -432,6 +432,7 @@ export function mountCity(
       level: number | null,
       walk: Walk | null,
       street: boolean,
+      selectedPlatform?: string,
     ) {
       if (network) {
         scene.remove(network);
@@ -439,7 +440,7 @@ export function mountCity(
         network = undefined;
       }
       if (net) {
-        network = transferLayer(net, level, walk, street);
+        network = transferLayer(net, level, walk, street, selectedPlatform);
         scene.add(network);
       }
       draw();

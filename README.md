@@ -13,6 +13,8 @@ Use operator maps and local signs for current boarding assignments, restricted a
 
 ### Boarding guides
 
+In **Transfers**, try **Platform 2**, **Yamanote**, **山手線** or **Keiyo Maihama**. Paired platform numbers are searchable individually. The selected platform turns rust red. An open platform line is drawn as a narrow strip, with no inferred walking area. Line hints require matching map identifiers and references. The hints use operator guidance including [JR East Tokyo](https://www.jreast.co.jp/estation/stations/1039.html), [JR East Shinjuku](https://www.jreast.co.jp/estation/stations/866.html), [Shibuya station](https://www.jreast.co.jp/estation/stations/808.html) and the [Tokyu floor guide](https://www.tokyu.co.jp/railway/station_map/pdf/ty01-shibuya_2.pdf). Use the operator link on a selected platform for current details. A mapped platform may include both tracks or represent an adjacent station.
+
 Try **Bay 5** for an exact bay match. **Shimbashi** or **新橋** finds east bays 51, 58 and 59 with their different via points. Selected destinations for 27 Shibuya stops were checked in December 2026 against [Tokyu](https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240084), [Keio](https://transfer.navitime.biz/bus-navi/pc/diagram/BusAboardMap?stCode=00018469) and [Toei](https://www.kotsu.metro.tokyo.jp/bus/noriba/shibuya.html). These hints depend on both the OSM ID and the matching stop number. At Tokyo Station check the terminal on the ticket first. The [JR terminal at Yaesu South](https://www.jrbuskanto.co.jp/jwp/bus_stop/tokyo) and [underground A and B](https://bt-tokyoyaesu.com/floormap/) have separate boarding areas.
 
 ## Shibuya west passage

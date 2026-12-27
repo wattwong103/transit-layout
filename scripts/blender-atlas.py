@@ -55,12 +55,16 @@ def transfers(network):
         spline.points.add(len(indices) - 1)
         for p, index in zip(spline.points, indices):
             p.co = (*nodes[index], 1)
-    for kind, ring in network["areas"]:
+    for kind, ring, source_id in network["areas"]:
         mesh = bpy.data.meshes.new(kind)
-        mesh.from_pydata([xyz(p) for p in ring], [], [list(range(len(ring)))])
+        edge = kind == "platformEdge"
+        links = [(i, i + 1) for i in range(len(ring) - 1)] if edge else []
+        faces = [] if edge else [list(range(len(ring)))]
+        mesh.from_pydata([xyz(p) for p in ring], links, faces)
         mesh.validate()
         mesh.update()
-        attach(platforms, kind, mesh, palette.get(kind, (.54, .70, .68)))
+        obj = attach(platforms, kind, mesh, palette.get(kind, (.54, .70, .68)))
+        obj["osm"] = "https://www.openstreetmap.org/" + source_id
     for stop in network["stops"]:
         marker = bpy.data.objects.new(
             " ".join((stop["kind"], stop["ref"], stop["name"])), None

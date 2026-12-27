@@ -64,6 +64,23 @@ test("directional escalators retain their direction and ambiguous belts stay out
   );
 });
 
+test("open platform lines stay unclosed and grant no polygon access", () => {
+  const net = make(
+    walk,
+    path(54, [a, b, point(5, 100, 45)], { railway: "platform", level: "0" }),
+  );
+  assert.equal(net.areas[0][0], "platformEdge");
+  assert.equal(net.areas[0][1].length, 3);
+  assert.deepEqual(net.stops[0].access, []);
+});
+test("mapped platform polygons carry a stable ID for three-dimensional selection", () => {
+  const platform = path(42, [a, b, point(9, 50, 10), a], {
+    railway: "platform",
+    level: "1",
+  });
+  const n = make(platform);
+  assert.equal(n.areas[0][2], n.stops[0].id);
+});
 test("a nearby bay uses the closest point on the sidewalk without crossing levels", () => {
   const n = make(
     walk,

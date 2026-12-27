@@ -178,18 +178,25 @@ export default function ShibuyaCity({
       scene.current = undefined;
     };
   }, [area, attempt]);
+  const selectedPlatform =
+    to?.kind === "platform"
+      ? to.id
+      : from?.kind === "platform"
+        ? from.id
+        : undefined;
   useEffect(() => {
-    scene.current?.locate(
-      from,
-      to,
-      net && walk ? (section ?? walk).path.map((i) => net.nodes[i]) : [],
-      !!section,
-    );
+    const points =
+      net && walk ? (section ?? walk).path.map((i) => net.nodes[i]) : [];
+    if (net && selectedPlatform && !section) {
+      for (const [, shape, id] of net.areas)
+        if (id === selectedPlatform) points.push(...shape);
+    }
+    scene.current?.locate(from, to, points, !!section);
     scene.current?.show(mode, place);
-  }, [mode, place, attempt, from, to, walk, net, section]);
+  }, [mode, place, attempt, from, to, walk, net, section, selectedPlatform]);
   useEffect(() => {
-    scene.current?.layer(net, level, walk, street);
-  }, [net, level, walk, street, attempt]);
+    scene.current?.layer(net, level, walk, street, selectedPlatform);
+  }, [net, level, walk, street, attempt, selectedPlatform]);
   useEffect(() => {
     scene.current?.setOpacity(opacity / 100);
   }, [opacity, attempt]);
