@@ -14,6 +14,7 @@ import {
   type Walk,
   type WalkSection,
   type ExitOption,
+  type GatePreview,
 } from "@/lib/mobility";
 import { useState, type ReactNode } from "react";
 
@@ -215,6 +216,8 @@ function CopyLink({ hash }: { hash: string }) {
   );
 }
 export function Trip({
+  split,
+  showAfterGate,
   permalink,
   suggestions,
   startAt,
@@ -234,6 +237,8 @@ export function Trip({
   diagram,
 }: {
   permalink: string | null;
+  split: GatePreview | null;
+  showAfterGate: (after: boolean) => void;
   suggestions?: ExitOption[];
   startAt: (exit: Stop) => void;
   remote?: string;
@@ -254,6 +259,7 @@ export function Trip({
   const s = to || from;
   if (!s) return null;
   const pair = from && to;
+  const second = split && walk === split.after;
   if (walk && section) {
     const index = walk.sections.indexOf(section);
     const name = {
@@ -275,7 +281,8 @@ export function Trip({
         </button>
         <div aria-live="polite" aria-atomic="true">
           <small className="eyebrow">
-            MAPPED PATH　{index + 1} / {walk.sections.length}
+            {split ? (second ? "FROM GATE" : "TO GATE") : "MAPPED PATH"}　
+            {index + 1} / {walk.sections.length}
           </small>
           <strong>
             {name} {section.heading}
@@ -294,7 +301,9 @@ export function Trip({
           )}
         </div>
         <div className="trip-actions">
-          <button onClick={() => inspect(null)}>Full route</button>
+          <button onClick={() => inspect(null)}>
+            {split ? "Both walks" : "Full route"}
+          </button>
           {index > 0 && (
             <button onClick={() => inspect(walk.sections[index - 1])}>
               ← Previous
@@ -332,12 +341,14 @@ export function Trip({
             {s.note} {s.guide && <Link url={s.guide}>Guide</Link>}
           </p>
         )}
-        {!remote && (to?.plaza || from?.plaza) && (
-          <p>
-            Walk preview {to?.plaza ? "ends" : "starts"} at the plaza edge.
-            Follow local signs between the sidewalk and the bay.
-          </p>
-        )}
+        {!remote &&
+          walk &&
+          ((to?.plaza && (!split || second)) || (from?.plaza && !second)) && (
+            <p>
+              Walk preview {to?.plaza ? "ends" : "starts"} at the plaza edge.
+              Follow local signs between the sidewalk and the bay.
+            </p>
+          )}
         {to?.terminal && <TerminalAccess terminal={to.terminal} />}
         {to?.id === markTerminal && to.ref === "91;92" ? (
           <details className="trip-options">
@@ -379,6 +390,12 @@ export function Trip({
                   maps.
                 </p>
               )}
+              {suggestions.some((option) => option.viaGate) && (
+                <p>
+                  Two walks separated by a ticket gate. Confirm fare and
+                  direction.
+                </p>
+              )}
               {suggestions.map(({ exit, metres, gap, stairs }) => (
                 <button key={exit.id} onClick={() => startAt(exit)}>
                   <b>{departureTitle(exit)}</b>
@@ -402,24 +419,50 @@ export function Trip({
             Mapped stairs and escalators excluded. Accessibility unverified.
           </p>
         )}
+        {split && (
+          <>
+            <p>
+              Two separate walks at {split.gate.name} · level{" "}
+              {split.before.sections.at(-1)?.toLevel}. Check fare and gate
+              direction before crossing.
+            </p>
+            <div className="trip-actions">
+              <button
+                aria-pressed={!second}
+                onClick={() => showAfterGate(false)}
+              >
+                A → Gate · {split.before.metres} m
+              </button>
+              <button
+                aria-pressed={!!second}
+                onClick={() => showAfterGate(true)}
+              >
+                Gate → B · {split.after.metres} m
+              </button>
+            </div>
+          </>
+        )}
         {pair &&
           !remote &&
           (walk ? (
             <p>
-              <b>~{walk.metres} m</b> on mapped paths
+              <b>~{walk.metres} m</b>{" "}
+              {split ? (second ? "from gate" : "to gate") : "on mapped paths"}
               {walk.steps ? " · stairs" : ""}
               {walk.lift ? " · lift" : ""}.{" "}
               {walk.sections.some((part) => part.kind === "escalator") &&
                 "Includes escalator. "}
-              {walk.gaps.some(Boolean) &&
-                walk.gaps.map(
-                  (d, i) =>
-                    d > 0 && (
-                      <span key={i}>
-                        {i === 0 ? "Start" : "End"} gap {d} m.{" "}
-                      </span>
-                    ),
-                )}
+              {(split
+                ? [split.before.gaps[0], split.after.gaps[1]]
+                : walk.gaps
+              ).map(
+                (d, i) =>
+                  d > 0 && (
+                    <span key={i}>
+                      {i === 0 ? "Start" : "End"} gap {d} m.{" "}
+                    </span>
+                  ),
+              )}
               Check gates and signs.
             </p>
           ) : (

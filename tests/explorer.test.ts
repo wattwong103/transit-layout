@@ -920,6 +920,58 @@ function stop(id: number, kind: Stop["kind"] = "exit"): Stop {
     access: [id],
   };
 }
+import { gatePreview } from "../src/lib/mobility";
+test("preview the two sides of one fare gate without making a continuous path", () => {
+  const gate = { ...stop(1, "gate"), access: [1, 2] };
+  const start = stop(0, "platform"),
+    end = stop(4, "bus");
+  const n: Network = {
+    ...network,
+    nodes: waypoints.map((p, i) => (i === 2 ? waypoints[1] : p)),
+    stops: [start, gate, end],
+    lines: [
+      ["walk", [0, 1], 0],
+      ["escalator", [2, 4], 1],
+    ],
+  };
+  assert.equal(findWalk(n, start, end), null);
+  const split = gatePreview(n, start, end, false)!;
+  assert.equal(split.gate.id, gate.id);
+  assert.deepEqual(split.before.path, [0, 1]);
+  assert.deepEqual(split.after.path, [2, 4]);
+  const entrance = stop(0);
+  const platform = stop(4, "platform");
+  assert.deepEqual(exitOptions(n, [entrance], platform, false), [
+    { exit: entrance, metres: 43, gap: 0, stairs: true, viaGate: true },
+  ]);
+  assert.deepEqual(exitOptions(n, [entrance], platform, true), []);
+  assert.deepEqual(exitOptions(n, [stop(4)], start, false), []);
+  assert.equal(gatePreview(n, end, start, false), null);
+  assert.equal(gatePreview(n, start, end, true), null);
+  assert.equal(gatePreview(n, { ...start, kind: "bus" }, end, false), null);
+  assert.equal(
+    gatePreview({ ...n, nodes: waypoints }, start, end, false),
+    null,
+  );
+  assert.equal(
+    gatePreview(
+      { ...n, stops: [{ ...gate, access: [1, 2, 3] }] },
+      start,
+      end,
+      false,
+    ),
+    null,
+  );
+  assert.equal(
+    gatePreview(
+      { ...n, lines: [...n.lines, ["walk", [0, 4], 0]] },
+      start,
+      end,
+      false,
+    ),
+    null,
+  );
+});
 test("walks follow connected paths with one-way stairs and respect unmapped gaps", () => {
   const walk = findWalk(network, stop(0), stop(4))!;
   assert.deepEqual(walk.path, [0, 1, 2, 4]);

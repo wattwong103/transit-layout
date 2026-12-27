@@ -115,6 +115,39 @@ test("a crossing is traversable but never a guessed bay approach", () => {
   assert.deepEqual(net.stops[0].access, []);
   assert.equal(net.lines[0][0], "crossing");
 });
+const landing = (id, corner, level) =>
+  path(id, [corner, point(id + 30, 0, 8)], { highway: "footway", level });
+const stairs = (tags = {}) =>
+  path(20, [a, b], { highway: "steps", level: "-2", incline: "down", ...tags });
+test("single-level stairs connect shared landings with agreeing floor and slope tags", () => {
+  const n = make(stairs(), landing(11, a, "-2"), landing(12, b, "-3"));
+  const [[kind, [start, end]], left, right] = n.lines;
+  assert.equal(kind, "steps");
+  assert.equal(start, left[1][0]);
+  assert.equal(end, right[1][0]);
+  assert.equal(n.nodes[end][2], -3);
+  const escalator = make(
+    landing(11, a, "-2"),
+    landing(12, b, "-3"),
+    stairs({ level: "-3", conveying: "backward" }),
+  );
+  assert.deepEqual(escalator.lines.at(-1), ["escalator", [0, 2], -1]);
+});
+test("ambiguous, inconsistent and coincident landings do not create new floor transitions", () => {
+  const l = landing(11, a, "-2"),
+    r = landing(12, b, "-3");
+  for (const lines of [
+    [stairs({ incline: "up" }), l, r],
+    [stairs({ incline: undefined }), l, r],
+    [stairs({ level: "-4" }), l, r],
+    [stairs(), l, r, landing(13, b, "0")],
+    [stairs(), l, landing(12, point(999, 100, 0), "-3")],
+    [stairs(), l, { ...r, tags: { ...r.tags, access: "private" } }],
+  ]) {
+    const n = make(...lines);
+    assert.equal(n.nodes[n.lines[0][1][1]][2], Number(lines[0].tags.level));
+  }
+});
 test("directional escalators retain their direction and ambiguous belts stay outside routing", () => {
   const n = make(
     ...["forward", "backward", "reversible", "yes", "both", "parallel"].map(

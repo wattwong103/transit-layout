@@ -9,6 +9,44 @@ import streets from "../.test-dist/src/lib/streets.js";
 
 const districts = JSON.parse(await readFile("src/data/districts.json", "utf8"));
 for (const area of Object.keys(districts)) {
+  test(
+    area + " platform suggestions preserve both sides of the same fare gate",
+    async (t) => {
+      const net = JSON.parse(
+        await readFile("public/" + area + "-mobility.json", "utf8"),
+      );
+      let count = 0;
+      for (const platform of net.stops.filter((s) => s.kind === "platform")) {
+        for (const avoid of [false, true]) {
+          for (const option of mobility.exitOptions(
+            net,
+            net.stops,
+            platform,
+            avoid,
+          )) {
+            if (!option.viaGate) continue;
+            const split = mobility.gatePreview(
+              net,
+              option.exit,
+              platform,
+              avoid,
+            );
+            assert.ok(split);
+            const { gate, before, after } = split;
+            assert.equal(gate.access.length, 2);
+            assert.ok(gate.access.includes(before.path.at(-1)));
+            assert.ok(gate.access.includes(after.path[0]));
+            assert.notEqual(before.path.at(-1), after.path[0]);
+            assert.equal(before.metres + after.metres, option.metres);
+            assert.equal(before.gaps[0] + after.gaps[1], option.gap);
+            if (avoid) assert.ok(!option.stairs);
+            count++;
+          }
+        }
+      }
+      t.diagnostic(count + " two-part approaches across both stair settings");
+    },
+  );
   if (area !== "shibuya")
     test(
       area + " departure pins fit the terminal in both plan and 3D",

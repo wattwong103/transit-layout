@@ -1,7 +1,7 @@
 // Keep OSM-derived data in a separate downloadable database (ODbL).
 const rad = Math.PI / 180;
 const round = (n) => Math.round(n * 100) / 100;
-export const formatVersion = 7;
+export const formatVersion = 8;
 const isWalkable = (kind) =>
   ["walk", "steps", "crossing", "escalator"].includes(kind);
 function levels(t) {
@@ -99,7 +99,32 @@ function lineType(t) {
     return "road";
 }
 
+// Some station stairs carry only one landing level. Use a second level
+// only when unambiguous paths at both ends agree with the tagged incline.
+// Never infer a floor from layer, proximity or an untagged surface path.
+function stairLevels(elements) {
+  const landings = new Map();
+  for (const e of elements) {
+    if (e.type !== "way" || lineType(e.tags ?? {}) !== "walk") continue;
+    const lv = levels(e.tags);
+    if (lv.length !== 1) continue;
+    for (const id of e.nodes) {
+      if (!landings.has(id)) landings.set(id, lv[0]);
+      else if (landings.get(id) !== lv[0]) landings.set(id, null);
+    }
+  }
+  return (e, lv) => {
+    if (lv.length !== 1 || e.tags.highway !== "steps") return lv;
+    const a = landings.get(e.nodes[0]),
+      b = landings.get(e.nodes.at(-1));
+    if (a == null || b == null || a === b || (a !== lv[0] && b !== lv[0]))
+      return lv;
+    return e.tags.incline === (b > a ? "up" : "down") ? [a, b] : lv;
+  };
+}
+
 export function compile(osm, origin) {
+  const landings = stairLevels(osm.elements);
   const scale = 6378137 * Math.cos(origin.lat * rad);
   const north = Math.asinh(Math.tan(origin.lat * rad));
   const local = ({ lat, lon }, l = 0) => [
@@ -161,8 +186,10 @@ export function compile(osm, origin) {
                 t.oneway === "yes"
               ? 1
               : 0;
-        const start = lv[0] ?? 0,
-          end = lv.at(-1) ?? start;
+        const floors =
+          type === "steps" || type === "escalator" ? landings(e, lv) : lv;
+        const start = floors[0] ?? 0,
+          end = floors.at(-1) ?? start;
         const ids = e.nodes.map((id, i) =>
           node(
             id,

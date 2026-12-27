@@ -20,6 +20,8 @@ import {
 } from "@/lib/shibuya";
 import {
   filterStops,
+  gatePreview,
+  type GatePreview,
   exitOptions,
   departureTitle,
   approach,
@@ -159,22 +161,36 @@ export default function ShibuyaCity({
       ).sort((a, b) => b - a),
     [stopList, net],
   );
+  const direct = useMemo(
+    () => (walks && to ? walks.route(to) : null),
+    [walks, to],
+  );
+  const split = useMemo(
+    () =>
+      net && from && to && walks && !direct
+        ? gatePreview(net, from, to, avoidStairs, walks)
+        : null,
+    [net, from, to, walks, direct, avoidStairs],
+  );
+  const [afterGate, setAfterGate] = useState<GatePreview | null>(null);
+  const second = !!split && afterGate === split;
+  const walk = split ? (second ? split.after : split.before) : direct;
+  const startPin = second ? split.gate : from;
+  const endPin = split && !second ? split.gate : to;
   const markers = useMemo(
     () =>
       streetView
         ? streetPins(streetView, stopList, to)
         : bays.length
           ? bays
-          : [
-              to,
-              from,
-              ...results.filter((s) => s.id !== from?.id && s.id !== to?.id),
-            ].filter((s): s is Stop => !!s),
-    [from, to, results, streetView, stopList, bays],
-  );
-  const walk = useMemo(
-    () => (walks && to ? walks.route(to) : null),
-    [walks, to],
+          : split && startPin && endPin
+            ? [startPin, endPin]
+            : [
+                to,
+                from,
+                ...results.filter((s) => s.id !== from?.id && s.id !== to?.id),
+              ].filter((s): s is Stop => !!s),
+    [from, to, results, streetView, stopList, bays, split, startPin, endPin],
   );
   const [focused, setFocused] = useState<WalkSection | null>(null);
   const section = focused && walk?.sections.includes(focused) ? focused : null;
@@ -264,11 +280,11 @@ export default function ShibuyaCity({
     };
   }, [area, attempt]);
   const selectedArea =
-    to?.kind === "platform"
-      ? to.id
-      : from?.kind === "platform"
-        ? from.id
-        : (to?.plaza ?? from?.plaza);
+    endPin?.kind === "platform"
+      ? endPin.id
+      : startPin?.kind === "platform"
+        ? startPin.id
+        : (endPin?.plaza ?? startPin?.plaza);
   useEffect(() => {
     const points =
       net && walk ? (section ?? walk).path.map((i) => net.nodes[i]) : [];
@@ -282,8 +298,8 @@ export default function ShibuyaCity({
     if (street) scene.current?.locate(null, null);
     else
       scene.current?.locate(
-        from,
-        to,
+        startPin,
+        endPin,
         points,
         !!section,
         departureFloor !== undefined,
@@ -293,8 +309,8 @@ export default function ShibuyaCity({
     mode,
     place,
     attempt,
-    from,
-    to,
+    startPin,
+    endPin,
     walk,
     net,
     section,
@@ -531,7 +547,7 @@ export default function ShibuyaCity({
                       checked={connectedOnly}
                       onChange={(e) => setConnectedOnly(e.target.checked)}
                     />
-                    With walk preview
+                    Continuous walks only
                   </label>
                   <label>
                     <input
@@ -593,7 +609,7 @@ export default function ShibuyaCity({
                   {walks && from?.id !== s.id && (
                     <span className="walk-distance">
                       {walks.distance(s) === null
-                        ? "No walk preview"
+                        ? "No continuous walk"
                         : `~${walks.distance(s)} m mapped`}
                     </span>
                   )}
@@ -686,21 +702,29 @@ export default function ShibuyaCity({
                       : (s.levels[0] ?? 0)
                 }
                 data-ref={s.ref}
-                data-endpoint={s === from ? "A" : s === to ? "B" : undefined}
+                data-endpoint={
+                  s === startPin ? "A" : s === endPin ? "B" : undefined
+                }
                 aria-label={title(s) + " · " + secondary(s)}
                 title={title(s) + " · " + secondary(s)}
                 onClick={() => {
                   if (streetView) switchMode("transfer");
+                  if (s === split?.gate) {
+                    setAfterGate(second ? null : split);
+                    return;
+                  }
                   select(s);
                 }}
               >
                 {streetView
                   ? s.ref
-                  : s === from
-                    ? "A"
-                    : s === to && origin
-                      ? "B"
-                      : s.ref.replaceAll(";", "/") || "•"}
+                  : s === split?.gate
+                    ? "Gate"
+                    : s === from
+                      ? "A"
+                      : s === to && origin
+                        ? "B"
+                        : s.ref.replaceAll(";", "/") || "•"}
               </button>
             ))}
         </div>
@@ -835,6 +859,11 @@ export default function ShibuyaCity({
               <Trip
                 key={to?.id}
                 permalink={permalink}
+                split={split}
+                showAfterGate={(after) => {
+                  setFocused(null);
+                  setAfterGate(after ? split : null);
+                }}
                 suggestions={suggestions}
                 startAt={(s) => {
                   setLevel(null);

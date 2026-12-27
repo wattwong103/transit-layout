@@ -230,11 +230,54 @@ export function walkFrom(net: Network, from: Stop, avoidStairs = false) {
   return walkTree(net, from, avoidStairs, false);
 }
 
+export type GatePreview = { gate: Stop; before: Walk; after: Walk };
+
+// A fare gate is still a barrier. Offer two independent previews only when
+// a platform is involved and the approaches end on opposite sides of the
+// same gate. No crossing edge is added and the user must check permission.
+export function gatePreview(
+  net: Network,
+  from: Stop,
+  to: Stop,
+  avoidStairs: boolean,
+  forward = walkFrom(net, from, avoidStairs),
+): GatePreview | null {
+  if (
+    (from.kind === "platform") === (to.kind === "platform") ||
+    [from, to].some((s) => s.kind === "gate" || !s.access.length) ||
+    forward.distance(to) !== null
+  )
+    return null;
+  const backward = walkTree(net, to, avoidStairs, true);
+  let best: GatePreview | null = null;
+  let shortest = Infinity;
+  for (const gate of net.stops) {
+    if (gate.kind !== "gate" || gate.access.length !== 2) continue;
+    const before = forward.route(gate);
+    const reverse = backward.route(gate);
+    if (!before || !reverse || before.gaps[1] || reverse.gaps[1]) continue;
+    const i = before.path.at(-1)!,
+      j = reverse.path.at(-1)!;
+    if (i === j || net.nodes[i].some((v, k) => v !== net.nodes[j][k])) continue;
+    const distance =
+      before.metres + reverse.metres + before.gaps[0] + reverse.gaps[0];
+    if (distance >= shortest) continue;
+    const after = walkFrom(net, { ...gate, access: [j] }, avoidStairs).route(
+      to,
+    );
+    if (!after) continue;
+    best = { gate, before, after };
+    shortest = distance;
+  }
+  return best;
+}
+
 export type ExitOption = {
   exit: Stop;
   metres: number;
   gap: number;
   stairs: boolean;
+  viaGate?: boolean;
 };
 
 // Search backwards once from the destination, reversing directed edges too.
@@ -265,6 +308,46 @@ export function exitOptions(
         stairs:
           route.steps || route.sections.some((s) => s.kind === "escalator"),
       });
+  }
+  // For a platform with no continuous approach, compare the public side
+  // of each reachable gate. Gate targets never recurse into another gate.
+  if (target.kind === "platform" && !options.length) {
+    const best = new Map<string, ExitOption>();
+    for (const gate of net.stops) {
+      if (gate.kind !== "gate" || gate.access.length !== 2) continue;
+      const leg = tree.route(gate);
+      if (!leg || leg.gaps[1]) continue;
+      const inside = leg.path.at(-1)!;
+      const outside = gate.access.find((i) => i !== inside);
+      if (
+        outside === undefined ||
+        net.nodes[inside].some((v, k) => v !== net.nodes[outside][k])
+      )
+        continue;
+      for (const option of exitOptions(
+        net,
+        stops,
+        { ...gate, access: [outside] },
+        avoidStairs,
+      )) {
+        const metres = option.metres + leg.metres,
+          gap = option.gap + leg.gaps[0];
+        const previous = best.get(option.exit.id);
+        if (previous && previous.metres + previous.gap <= metres + gap)
+          continue;
+        best.set(option.exit.id, {
+          ...option,
+          metres,
+          gap,
+          viaGate: true,
+          stairs:
+            option.stairs ||
+            leg.steps ||
+            leg.sections.some((s) => s.kind === "escalator"),
+        });
+      }
+    }
+    options.push(...Array.from(best.values()));
   }
   return options.sort((a, b) => a.metres + a.gap - (b.metres + b.gap));
 }
