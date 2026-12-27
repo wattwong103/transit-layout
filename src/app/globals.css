@@ -1414,6 +1414,9 @@ button {
 .passage .city-viewport {
   inset: 64px 0 140px;
 }
+.mobile-cutaways {
+  display: none;
+}
 .passage-number {
   display: grid;
   place-items: center;
@@ -1447,6 +1450,11 @@ button {
     white-space: nowrap;
     justify-content: center;
     box-shadow: 0 2px 6px #48342317;
+  }
+  .mobile-cutaways {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
   }
   .passage .city-viewport {
     inset: 60px 0 121px;
@@ -1522,7 +1530,8 @@ button {
   accent-color: var(--teal);
   margin: 0;
 }
-.walk-options small, .walk-distance {
+.walk-options small,
+.walk-distance {
   display: block;
   font-size: 11px;
   line-height: 1.5;

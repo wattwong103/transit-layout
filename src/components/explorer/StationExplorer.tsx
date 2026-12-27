@@ -26,7 +26,7 @@ const WestPassage = dynamic(() => import("./WestPassage"), {
   ssr: false,
   loading: () => <div className="scene-loading">Opening the west passage…</div>,
 });
-type View = "city" | "3d" | "2d" | "west";
+type View = "city" | "3d" | "2d" | "west" | "underground";
 const Explorer3D = dynamic(() => import("./Explorer3D"), {
   ssr: false,
   loading: () => (
@@ -76,6 +76,7 @@ export default function StationExplorer() {
       setArea(hash.slice(1) as Area);
     if (hash === "#station") setView("3d");
     if (hash === "#west-passage") setView("west");
+    if (hash === "#underground") setView("underground");
     if (hash === "#plan") {
       setView("2d");
       setActiveLevel("B2");
@@ -141,11 +142,13 @@ export default function StationExplorer() {
     const target =
       next === "city"
         ? "#" + area
-        : next === "west"
-          ? "#west-passage"
-          : next === "2d"
-            ? "#plan"
-            : "#station";
+        : next === "underground"
+          ? "#underground"
+          : next === "west"
+            ? "#west-passage"
+            : next === "2d"
+              ? "#plan"
+              : "#station";
     window.history.replaceState(null, "", target);
     setPanelOpen(false);
     setView(next);
@@ -164,7 +167,7 @@ export default function StationExplorer() {
   }
   function switchView(next: "3d" | "2d") {
     navigate(next);
-    if (view === "city" || view === "west") {
+    if (view === "city" || view === "west" || view === "underground") {
       setSelectedId(null);
       setContextMode("station");
       setActiveLevel(next === "3d" ? "all" : "B2");
@@ -297,8 +300,11 @@ export default function StationExplorer() {
           {panelOpen ? "Close" : "Explore"}
         </button>
       </header>
-      {view === "west" ? (
+      {view === "west" || view === "underground" ? (
         <WestPassage
+          key={view}
+          underground={view === "underground"}
+          other={() => navigate(view === "west" ? "underground" : "west")}
           panelOpen={panelOpen}
           closePanel={() => setPanelOpen(false)}
           back={() => openCity()}
@@ -306,6 +312,7 @@ export default function StationExplorer() {
       ) : view === "city" ? (
         <ShibuyaCity
           openWest={() => navigate("west")}
+          openUnderground={() => navigate("underground")}
           key={area + resetKey}
           area={area}
           origin={origin}

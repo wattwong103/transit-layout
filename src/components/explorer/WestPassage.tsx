@@ -1,15 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { passageParts, westSource, type WestMode } from "@/lib/west";
+import {
+  passageParts,
+  westSource,
+  concourseParts,
+  concourseSource,
+  type WestMode,
+} from "@/lib/west";
 import { mountWest } from "./westScene";
 import type { CityStatus } from "./shibuyaScene";
 
 export default function WestPassage({
+  underground,
+  other,
   panelOpen,
   closePanel,
   back,
 }: {
+  underground: boolean;
+  other: () => void;
   panelOpen: boolean;
   closePanel: () => void;
   back: () => void;
@@ -21,7 +31,10 @@ export default function WestPassage({
   const [status, setStatus] = useState<CityStatus>("loading");
   const [mapFailed, setMapFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const part = passageParts.find((p) => p.id === room);
+  const parts = underground ? concourseParts : passageParts;
+  const title = underground ? "Underground" : "West passage";
+  const source = underground ? concourseSource : westSource;
+  const part = parts.find((p) => p.id === room);
   function focus(id: string | null) {
     setMode("inside");
     setRoom(id);
@@ -36,6 +49,7 @@ export default function WestPassage({
         setStatus,
         () => setMapFailed(true),
         focus,
+        underground,
       );
     } catch {
       setStatus("error");
@@ -44,7 +58,7 @@ export default function WestPassage({
       view.current?.dispose();
       view.current = undefined;
     };
-  }, [attempt]);
+  }, [attempt, underground]);
   useEffect(() => {
     view.current?.show(mode, room);
   }, [mode, room, attempt]);
@@ -65,15 +79,20 @@ export default function WestPassage({
         aria-label="Passage sections"
       >
         <div className="sidebar-intro">
-          <span className="eyebrow">SHIBUYA　 /　 西口地下歩道</span>
-          <h1>West passage</h1>
+          <span className="eyebrow">
+            SHIBUYA　 /　 {underground ? "地下街" : "西口地下歩道"}
+          </span>
+          <h1>{title}</h1>
           <p>
-            Explore the underground walkway near the west exit. Select a
-            numbered section to inspect its shape.
+            {underground
+              ? "Explore the B1–B3 model. Select a view to inspect the halls, openings and stairs."
+              : "Explore the underground walkway near the west exit. Select a numbered section to inspect its shape."}
           </p>
         </div>
-        <h2 className="city-list-title">Inside the passage</h2>
-        {passageParts.map((p, i) => (
+        <h2 className="city-list-title">
+          {underground ? "Concourse views" : "Inside the passage"}
+        </h2>
+        {parts.map((p, i) => (
           <button
             key={p.id}
             className="place-row"
@@ -90,24 +109,29 @@ export default function WestPassage({
             <span className="row-arrow">↗</span>
           </button>
         ))}
+        <button className="west-link" onClick={other}>
+          {underground ? "West passage" : "Underground"}{" "}
+          <span>3D cutaway →</span>
+        </button>
         <button className="diagram-link" onClick={back}>
           ← Back to Shibuya
         </button>
         <p className="data-note">
-          Adapted from the MLIT PLATEAU LoD4 model by JR East Consultants.
-          Geometry reflects December 2024. Section names describe the model.
+          {underground
+            ? "Adapted from Tokyo Metropolitan Government / PLATEAU 2023. Rust marks modeled doors. Teal marks fixtures. Numbers indicate viewpoints."
+            : "Adapted from the MLIT PLATEAU LoD4 model by JR East Consultants. Geometry reflects December 2024. Section names describe the model."}{" "}
           Check current access on site.
         </p>
         <a
           className="diagram-link"
-          href={westSource}
+          href={source}
           target="_blank"
           rel="noopener noreferrer"
         >
           View the source model ↗
         </a>
       </aside>
-      <section className="city-stage" aria-label="West underground passage">
+      <section className="city-stage" aria-label={title}>
         <div className="city-toolbar">
           <div role="group" aria-label="Passage view">
             {(["inside", "outside", "locate"] as const).map((m, i) => (
@@ -116,7 +140,7 @@ export default function WestPassage({
                 aria-pressed={m === mode}
                 onClick={() => switchMode(m)}
               >
-                {["Cutaway", "Shell", "Locate"][i]}
+                {["Cutaway", underground ? "Floors" : "Shell", "Locate"][i]}
               </button>
             ))}
           </div>
@@ -132,10 +156,10 @@ export default function WestPassage({
           <canvas
             key={attempt}
             ref={canvas}
-            aria-label="Shibuya west underground passage. Drag to orbit or pan, pinch to zoom."
+            aria-label={title + ". Drag to orbit or pan, pinch to zoom."}
           />
           <div hidden={status !== "ready"}>
-            {passageParts.map((p, i) => (
+            {parts.map((p, i) => (
               <button
                 key={p.id}
                 data-room={p.id}
@@ -153,7 +177,7 @@ export default function WestPassage({
         {status !== "ready" && (
           <div className="city-message" role="status">
             {status === "loading" ? (
-              "Loading west passage…"
+              "Loading " + title + "…"
             ) : (
               <>
                 Passage unavailable.{" "}
@@ -166,7 +190,7 @@ export default function WestPassage({
         <div className="city-controls">
           <div className="city-detail">
             <div aria-live="polite">
-              <strong>{part?.name ?? "West passage"}</strong>
+              <strong>{part?.name ?? title}</strong>
               <small>
                 {part?.detail ??
                   (mode === "locate"
@@ -174,7 +198,9 @@ export default function WestPassage({
                       ? "GSI tiles unavailable"
                       : "Surface projection · north up"
                     : mode === "outside"
-                      ? "Exterior shell · drag to orbit"
+                      ? underground
+                        ? "Floor surfaces · north up"
+                        : "Exterior shell · drag to orbit"
                       : "Choose a numbered section")}
               </small>
             </div>
@@ -190,11 +216,11 @@ export default function WestPassage({
           </div>
         </div>
         <footer className="city-footer">
-          <span>Dec 2024 · Access unverified</span>
+          <span>{underground ? "2023" : "Dec 2024"} · Access unverified</span>
           <span>
             Adapted from{" "}
-            <a href={westSource} target="_blank" rel="noopener noreferrer">
-              MLIT / PLATEAU UC24-13
+            <a href={source} target="_blank" rel="noopener noreferrer">
+              {underground ? "Tokyo / PLATEAU" : "MLIT / PLATEAU UC24-13"}
             </a>
             {mode === "locate" && (
               <>

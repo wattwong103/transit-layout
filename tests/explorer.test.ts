@@ -1,5 +1,12 @@
 import test from "node:test";
 import { passageParts, showPart } from "../src/lib/west";
+import { concourseFocus, concourseParts } from "../src/lib/west";
+test("underground focus uses horizontal coordinates independent of floor height", () => {
+  for (const part of concourseParts)
+    assert.equal(concourseFocus(part.x, part.z), part.id);
+  assert.equal(concourseFocus(-120, -110), "west");
+  assert.equal(concourseFocus(65, -305), "north");
+});
 
 test("West cutaway excludes duplicate room volumes and shell and keeps all floor faces", () => {
   assert.equal(passageParts.length, 4);

@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import * as THREE from "three";
 import { exportGLB } from "./export-glb.mjs";
+import { underground } from "./underground.mjs";
 
 function validate(bytes, count) {
   const json = JSON.parse(
@@ -105,3 +106,41 @@ for (const [area, { buildings: count }] of Object.entries(districts)) {
   }
   console.log(area, count, "buildings ready");
 }
+
+const interior = new URL("../public/shibuya-underground.glb", import.meta.url);
+const cached = await readFile(interior).catch((err) => {
+  if (err.code !== "ENOENT") throw err;
+});
+const bytes =
+  cached ??
+  (await exportGLB(
+    underground(
+      JSON.parse(
+        execFileSync(
+          "python3",
+          ["scripts/shibuya-surfaces.py", "shibuya", "underground"],
+          { maxBuffer: 32 * 1024 * 1024, encoding: "utf8" },
+        ),
+      ),
+    ),
+  ));
+const { nodes } = JSON.parse(
+  bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)),
+);
+const totals = {};
+for (const {
+  extras: { type, count },
+} of nodes)
+  totals[type] = (totals[type] ?? 0) + count;
+if (
+  totals.FloorSurface !== 145 ||
+  totals.Door !== 188 ||
+  totals.IntBuildingInstallation !== 5 ||
+  totals.InteriorWallSurface !== 1802 ||
+  totals.Window !== 23 ||
+  new Set(nodes.map((n) => n.extras.room)).size !== 3
+)
+  throw Error("Unexpected Shibuya underground coverage");
+validate(bytes, nodes.length);
+if (!cached) await writeFile(interior, bytes);
+console.log("Shibuya underground ·", nodes.length, "batches ready");

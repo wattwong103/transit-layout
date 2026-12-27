@@ -34,6 +34,7 @@ SOURCES = {
     }),
 }
 
+UNDERGROUND = (467812947, 3373573, "4e0bb57eca7facdbdca9150247ce29e37118a6578636c20ccd1383191edbc193")
 AREA = sys.argv[1] if len(sys.argv) > 1 else "shibuya"
 latitude, LON, archive, tiles = SOURCES[AREA]
 LAT = math.radians(latitude)
@@ -73,17 +74,54 @@ def sample(building):
     }
 
 
+def extract(mesh, source):
+    start, length, digest = source
+    print(f"Reading PLATEAU {mesh}", file=sys.stderr)
+    compressed = subprocess.check_output([
+        "curl", "-fsSL", "--retry", "2", "--max-time", "90",
+        "--max-filesize", str(length), "--range", f"{start}-{start+length-1}", archive,
+    ])
+    data = zlib.decompressobj(-15).decompress(compressed, 270_000_000)
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"Unexpected PLATEAU source for {mesh}")
+    return data
+
+
+def underground():
+    root = ET.fromstring(extract("53393596 ubld", UNDERGROUND))
+    # The audited file has triangulated lod4 polygons. A wall can consist
+    # entirely of openings, so avoid recursing into doors when reading walls.
+    batches = []
+    for room in root.findall(".//{*}Room"):
+        key = room.attrib["{http://www.opengis.net/gml}id"]
+        for kind in ("FloorSurface", "InteriorWallSurface", "Door", "Window", "IntBuildingInstallation"):
+            vertices = []
+            count = 0
+            prop = "lod4Geometry" if kind == "IntBuildingInstallation" else "lod4MultiSurface"
+            for feature in room.findall(".//{*}" + kind):
+                polygons = feature.findall("{*}" + prop + "//{*}Polygon")
+                if polygons:
+                    count += 1
+                for polygon in polygons:
+                    positions = polygon.findall(".//{*}posList")
+                    if len(positions) != 1:
+                        raise ValueError("Unexpected interior rings")
+                    triangle = ring(positions[0])
+                    if len(triangle) != 3:
+                        raise ValueError("Expected triangular interior surfaces")
+                    vertices.extend(v for p in triangle for v in p)
+            if vertices:
+                batches.append(dict(type=kind, room=key, count=count, vertices=vertices))
+    json.dump(batches, sys.stdout, separators=(",", ":"), allow_nan=False)
+
+
 def main():
+    if sys.argv[1:] == ["shibuya", "underground"]:
+        underground()
+        return
     result = {}
-    for mesh, (start, length, digest) in tiles.items():
-        print(f"Reading PLATEAU {mesh}", file=sys.stderr)
-        compressed = subprocess.check_output([
-            "curl", "-fsSL", "--retry", "2", "--max-time", "90",
-            "--max-filesize", str(length), "--range", f"{start}-{start+length-1}", archive,
-        ])
-        data = zlib.decompressobj(-15).decompress(compressed, 270_000_000)
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError(f"Unexpected PLATEAU source for {mesh}")
+    for mesh, source in tiles.items():
+        data = extract(mesh, source)
         for _, item in ET.iterparse(io.BytesIO(data), events=("end",)):
             if item.tag.endswith("}Building"):
                 record = sample(item)

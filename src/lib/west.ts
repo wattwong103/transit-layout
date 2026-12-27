@@ -26,6 +26,62 @@ export const passageParts = [
   },
 ];
 export type WestMode = "inside" | "outside" | "locate";
+export const concourseSource =
+  "https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2023";
+// These are camera centres in the local Shibuya frame, not exit locations.
+export const concourseParts = [
+  {
+    id: "dogenzaka",
+    x: -216,
+    z: -145,
+    span: 134,
+    name: "Dogenzaka",
+    detail: "Western corridor · 道玄坂",
+    color: "#b8583c",
+  },
+  {
+    id: "west",
+    x: -104,
+    z: -127,
+    span: 114,
+    name: "Hachiko side",
+    detail: "West hall · ハチ公方面",
+    color: "#996320",
+  },
+  {
+    id: "central",
+    x: -10,
+    z: -148,
+    span: 110,
+    name: "Central link",
+    detail: "East–west passage",
+    color: "#348079",
+  },
+  {
+    id: "east",
+    x: 79,
+    z: -115,
+    span: 149,
+    name: "Miyamasuzaka",
+    detail: "East hall · 宮益坂方面",
+    color: "#4a6386",
+  },
+  {
+    id: "north",
+    x: 74,
+    z: -264,
+    span: 178,
+    name: "North passage",
+    detail: "Toward Miyashita Park",
+    color: "#804764",
+  },
+];
+export function concourseFocus(x: number, z: number) {
+  const distance = (p: (typeof concourseParts)[number]) =>
+    Math.hypot(x - p.x, z - p.z);
+  return concourseParts.reduce((a, b) => (distance(a) < distance(b) ? a : b))
+    .id;
+}
 export const westSource =
   "https://www.geospatial.jp/ckan/dataset/plateau-uc24-13/resource/8e5c37d1-4749-416d-988a-4d15f0fb926c";
 export function showPart(

@@ -2,7 +2,13 @@ import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { base, cityLabelPosition, districtTiles } from "@/lib/shibuya";
-import { passageParts, showPart, type WestMode } from "@/lib/west";
+import {
+  passageParts,
+  showPart,
+  concourseParts,
+  concourseFocus,
+  type WestMode,
+} from "@/lib/west";
 import { dispose, type CityStatus } from "./shibuyaScene";
 
 export function mountWest(
@@ -10,6 +16,7 @@ export function mountWest(
   status: (value: CityStatus) => void,
   missing: () => void,
   select: (id: string) => void,
+  underground: boolean,
 ) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -78,12 +85,14 @@ export function mountWest(
     const bounds = (room && regions.get(room)) || full;
     if (bounds.isEmpty()) return;
     const center = bounds.getCenter(new T.Vector3());
-    const plan = mode === "locate";
+    const plan = mode === "locate" || (underground && mode === "outside");
     controls.enableRotate = !plan;
     controls.target.copy(center);
     const offset = plan
       ? new T.Vector3(0, 400, 0.01)
-      : new T.Vector3(-110, 186, 218);
+      : underground
+        ? new T.Vector3(-46, 260, 176)
+        : new T.Vector3(-110, 186, 218);
     if (room === passageParts[0].id || room === passageParts[2].id)
       offset.set(84, 130, 238);
     camera.position.copy(center).add(offset);
@@ -93,9 +102,10 @@ export function mountWest(
       .clone()
       .applyMatrix4(camera.matrixWorldInverse)
       .getSize(new T.Vector3());
-    const scale = plan
-      ? Math.max(240 / w, 220 / h)
-      : Math.max(viewBounds.x / (w * 0.88), viewBounds.y / (h * 0.85));
+    const scale =
+      plan && !underground
+        ? Math.max(240 / w, 220 / h)
+        : Math.max(viewBounds.x / (w * 0.88), viewBounds.y / (h * 0.85));
     camera.left = (-w * scale) / 2;
     camera.right = -camera.left;
     camera.top = (h * scale) / 2;
@@ -113,7 +123,7 @@ export function mountWest(
     const loader = new T.TextureLoader();
     for (const tile of districtTiles(
       "shibuya",
-      18,
+      underground ? 17 : 18,
       full.getCenter(new T.Vector3()),
     )) {
       const texture = loader.load(tile.url, draw, undefined, () => {
@@ -140,14 +150,19 @@ export function mountWest(
     if (map.visible) mapTiles();
     for (const child of model.children) {
       const { type, room: region } = child.userData;
-      child.visible = showPart(mode, type, region, room);
+      child.visible = underground
+        ? mode === "inside" || type === "FloorSurface"
+        : showPart(mode, type, region, room);
     }
     fit();
   }
   async function load() {
-    const response = await fetch(base + "shibuya-west.glb", {
-      signal: abort.signal,
-    });
+    const response = await fetch(
+      base + (underground ? "shibuya-underground.glb" : "shibuya-west.glb"),
+      {
+        signal: abort.signal,
+      },
+    );
     if (!response.ok) throw Error("Missing west passage");
     const { scene: root } = await new GLTFLoader().parseAsync(
       await response.arrayBuffer(),
@@ -177,15 +192,15 @@ export function mountWest(
       const wall = type === "InteriorWallSurface";
       const floor = type === "FloorSurface";
       if (floor) floors.push(child);
-      const finish = floor ? region : type;
+      const finish = floor && !underground ? region : type;
       if (!finishes.has(finish)) {
         const material = child.material.clone() as T.MeshStandardMaterial;
         if (wall) {
           material.transparent = true;
-          material.opacity = 0.25;
+          material.opacity = underground ? 0.55 : 0.25;
           material.depthWrite = false;
         }
-        if (floor)
+        if (floor && !underground)
           material.color.set(passageParts.find((p) => p.id === region)!.color);
         finishes.set(finish, material);
       }
@@ -197,7 +212,19 @@ export function mountWest(
         );
     }
     old.forEach((m) => m.dispose());
-    if (regions.size !== 4 || floors.length !== 10)
+    if (underground) {
+      if (floors.length !== 3) throw Error("Incomplete underground floors");
+      full.setFromObject(root);
+      for (const { id, x, z, span } of concourseParts) {
+        regions.set(
+          id,
+          new T.Box3().setFromCenterAndSize(
+            new T.Vector3(x, full.getCenter(new T.Vector3()).y, z),
+            new T.Vector3(span, 16, span),
+          ),
+        );
+      }
+    } else if (regions.size !== 4 || floors.length !== 10)
       throw Error("Incomplete underground model");
     show(mode, room);
     status("ready");
@@ -232,7 +259,12 @@ export function mountWest(
       floors.filter((f) => f.visible),
       false,
     )[0];
-    if (hit) select(hit.object.userData.room);
+    if (hit)
+      select(
+        underground
+          ? concourseFocus(hit.point.x, hit.point.z)
+          : hit.object.userData.room,
+      );
   }
   const lost = () => status("error");
   canvas.addEventListener("webglcontextlost", lost);

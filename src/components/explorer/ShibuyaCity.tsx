@@ -28,6 +28,7 @@ import type { ExplorerExit } from "@/types/explorer";
 
 type Props = {
   openWest: () => void;
+  openUnderground: () => void;
   origin: Endpoint | null;
   arrival: Endpoint | null;
   setOrigin: (value: Endpoint | null) => void;
@@ -43,6 +44,7 @@ type Props = {
 
 export default function ShibuyaCity({
   openWest,
+  openUnderground,
   area,
   origin,
   arrival,
@@ -303,6 +305,11 @@ export default function ShibuyaCity({
             >
               Find exits &amp; transfers <span>→</span>
             </button>
+            {area === "shibuya" && (
+              <button className="west-link" onClick={openUnderground}>
+                Underground <span>B1–B3 cutaway →</span>
+              </button>
+            )}
             {area === "shibuya" && (
               <button className="west-link" onClick={openWest}>
                 West passage <span>3D cutaway →</span>
@@ -599,9 +606,17 @@ export default function ShibuyaCity({
             </div>
           )}
           {street && !place && area === "shibuya" && (
-            <button className="west-link mobile-west" onClick={openWest}>
-              West passage <span>3D cutaway →</span>
-            </button>
+            <div className="mobile-cutaways">
+              <button
+                className="west-link mobile-west"
+                onClick={openUnderground}
+              >
+                Underground ↗
+              </button>
+              <button className="west-link mobile-west" onClick={openWest}>
+                West passage ↗
+              </button>
+            </div>
           )}
           {street && model === "ready" && (
             <div className="city-options">

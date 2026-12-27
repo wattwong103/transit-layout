@@ -76,11 +76,16 @@ def transfers(network):
         markers.objects.link(marker)
 
 
-def west_passage(root, scene):
-    scene.name = "Shibuya | West passage"
-    scene["source"] = "Adapted from MLIT PLATEAU UC24-13-02 / JR East Consultants, December 2024"
-    scene["frame"] = "Shibuya scaled Mercator, X east, Y north, Z ellipsoidal metres"
-    bpy.ops.import_scene.gltf(filepath=str(root / "public/shibuya-west.glb"))
+def passage(root, scene, district):
+    west = district == "west"
+    scene.name = "Shibuya | West passage" if west else "Shibuya | Underground"
+    scene["source"] = (
+        "Adapted from MLIT PLATEAU UC24-13-02 / JR East Consultants, December 2024"
+        if west else "Adapted from Tokyo Metropolitan Government / PLATEAU Shibuya 2023"
+    )
+    datum = "ellipsoidal metres" if west else "EPSG:6697 height"
+    scene["frame"] = "Shibuya scaled Mercator, X east, Y north, Z " + datum
+    bpy.ops.import_scene.gltf(filepath=str(root / f"public/shibuya-{district}.glb"))
     groups = {}
     keys = set()
     corners = []
@@ -89,16 +94,18 @@ def west_passage(root, scene):
         keys.add(obj["key"])
         if kind not in groups:
             group = groups[kind] = collection(kind)
-            group.hide_viewport = group.hide_render = kind not in (
+            group.hide_viewport = group.hide_render = west and kind not in (
                 "FloorSurface", "IntBuildingInstallation"
             )
         for parent in list(obj.users_collection):
             parent.objects.unlink(obj)
         groups[kind].objects.link(obj)
-        if kind == "Room":
+        if not west or kind == "Room":
             corners.extend(obj.matrix_world @ mathutils.Vector(p) for p in obj.bound_box)
-    if len(keys) != 342 or len(corners) != 32 or len(groups["FloorSurface"].objects) != 10:
+    if west and (len(keys) != 342 or len(corners) != 32 or len(groups["FloorSurface"].objects) != 10):
         raise ValueError("Incomplete passage")
+    if not west and (len(keys) != 12 or sum(obj["count"] for obj in groups["Door"].objects) != 188):
+        raise ValueError("Incomplete underground model")
     bpy.ops.object.select_all(action="DESELECT")
     low = mathutils.Vector(map(min, zip(*corners)))
     high = mathutils.Vector(map(max, zip(*corners)))
@@ -126,8 +133,8 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.unit_settings.system = "METRIC"
-    if district == "west":
-        west_passage(root, scene)
+    if district in ("west", "underground"):
+        passage(root, scene, district)
         bpy.ops.wm.save_as_mainfile(filepath=str(output))
         return
     meta = json.loads((root / "src/data/districts.json").read_text())[district]

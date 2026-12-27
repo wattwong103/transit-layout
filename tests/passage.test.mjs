@@ -1,6 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { coordinates, leaves, decodeTile } from "../scripts/passage.mjs";
+import { underground } from "../scripts/underground.mjs";
+
+test("underground export batches by room and type, keeping wall openings separate", () => {
+  const row = (type, coords) => ({
+    type,
+    room: "room1",
+    count: 1,
+    vertices: coords,
+  });
+  const tri = [0, 4, 0, 1, 4, 0, 1, 4, 1];
+  const model = underground([row("FloorSurface", tri), row("Door", tri)]);
+  assert.equal(model.children.length, 2);
+  assert.equal(model.children[0].geometry.getAttribute("position").getY(1), 4);
+  assert.equal(model.children[1].userData.type, "Door");
+  assert.throws(() => underground([row("FloorSurface", tri.slice(1))]));
+  assert.throws(() => underground([row("Room", tri)]));
+});
 
 test("replacement tiles contribute just their most detailed children", () => {
   const tile = (uri) => ({ refine: "REPLACE", content: { uri } });

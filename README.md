@@ -17,6 +17,10 @@ In **Transfers**, try **Platform 2**, **Yamanote**, **山手線** or **Keiyo Mai
 
 Try **Bay 5** for an exact bay match. **Shimbashi** or **新橋** finds east bays 51, 58 and 59 with their different via points. Selected destinations for 27 Shibuya stops were checked in December 2026 against [Tokyu](https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240084), [Keio](https://transfer.navitime.biz/bus-navi/pc/diagram/BusAboardMap?stCode=00018469) and [Toei](https://www.kotsu.metro.tokyo.jp/bus/noriba/shibuya.html). These hints depend on both the OSM ID and the matching stop number. At Tokyo Station check the terminal on the ticket first. The [JR terminal at Yaesu South](https://www.jrbuskanto.co.jp/jwp/bus_stop/tokyo) and [underground A and B](https://bt-tokyoyaesu.com/floormap/) have separate boarding areas.
 
+## Shibuya underground
+
+Choose **Underground** or open `#underground` to inspect the B1–B3 concourse model. The five camera positions describe parts of the model. **Floors** shows all floor surfaces in plan. **Locate** puts that plan over GSI. Rust indicates modeled doors and teal indicates fixtures. Colors are illustrative. The model is adapted from the Tokyo Metropolitan Government / PLATEAU 2023 Shibuya underground building, tile 53393596. It retains the source EPSG:6697 heights. These differ from both the west passage's ellipsoidal heights and the diagram floors. There is no assumed connection to the routing graph.
+
 ## Shibuya west passage
 
 Choose **West passage** or open `#west-passage`. Inspect the stairs, corridor, incline and landing in **Cutaway**, switch to **Shell** or use **Locate** to see the floor projection on GSI. Adapted from [MLIT PLATEAU UC24-13-02 / JR East Consultants](https://www.geospatial.jp/ckan/dataset/plateau-uc24-13/resource/8e5c37d1-4749-416d-988a-4d15f0fb926c). The LoD4 geometry reflects December 2024. Colors and section names are interpretive. It provides no verified entry points for routing.
@@ -62,9 +66,12 @@ After building, run the following command from the repository. Choose a new outp
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender-atlas.py -- shibuya ~/work/shibuya-study.blend
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender-atlas.py -- west ~/work/shibuya-west.blend
+blender --background --factory-startup --python-exit-code 1 --python scripts/blender-atlas.py -- underground ~/work/shibuya-underground.blend
 ```
 
 The second command creates a separate editable LoD4 model with one collection per feature type. Floors and fixtures are visible on opening. Enable the wall, ceiling and shell collections in the Outliner to inspect the enclosure.
+
+The third command opens the larger underground network as 12 meshes grouped by source room and feature type. It uses only the interior surfaces, with doors and windows extracted separately from walls.
 
 Use `tokyo` or `shinjuku` for the other districts. The scene separates PLATEAU buildings, paths, platforms and facility markers. Blender uses X east, Y north and Z up. Hide the building collection to inspect underground layers. For a web override, export just the building meshes as GLB with custom properties, original `key` IDs and Y-up conversion. Set `SHIBUYA_GLB`, `TOKYO_GLB` or `SHINJUKU_GLB` to the export path when building. Pages regenerates models from source unless an override is supplied.
 
