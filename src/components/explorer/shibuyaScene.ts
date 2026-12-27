@@ -16,6 +16,7 @@ import type { Network, Stop, Walk } from "../../lib/mobility";
 import { levelHeight, sectionLayer, transferLayer } from "./transferScene";
 import { networkFrame, type Point } from "../../lib/mobility";
 import { streetLabel, type StreetView } from "../../lib/streets";
+import { bayCamera } from "../../lib/boarding";
 
 export type CityMode = "3d" | "top" | "map" | "transfer";
 export type CityStatus = "loading" | "ready" | "error";
@@ -146,6 +147,7 @@ export function mountCity(
   let section: T.Group | undefined;
   let markers: HTMLElement[] = [];
   let route: Point[] = [];
+  let bayLayout = false;
   let focus: Stop | null = null,
     origin: Stop | null = null;
   function positionMarkers() {
@@ -167,7 +169,7 @@ export function mountCity(
       const width = label.dataset.ref
         ? Math.min(74, 18 + label.dataset.ref.length * 7)
         : 18;
-      if (streetView) {
+      if (streetView || bayLayout) {
         const slot = streetLabel(x, y, width, w, h, used);
         label.hidden = !slot;
         if (!slot) continue;
@@ -177,6 +179,7 @@ export function mountCity(
         label.dataset.stem = slot.y < y ? "down" : slot.y > y ? "up" : "";
         continue;
       }
+      delete label.dataset.stem;
       label.hidden =
         x < 5 ||
         x > w - 5 ||
@@ -250,6 +253,7 @@ export function mountCity(
     camera.right = -camera.left;
     camera.top = (h * units) / 2;
     camera.bottom = -camera.top;
+    if (bayLayout) return show(mode, selected);
     camera.updateProjectionMatrix();
     draw();
   }
@@ -368,6 +372,21 @@ export function mountCity(
         section ? 15 : 4.8,
         (Math.min(camera.right, camera.top) * 1.45) /
           (dist + (section ? 36 : 96)),
+      );
+    }
+    if (bayLayout && canvas.clientWidth && canvas.clientHeight) {
+      const view = bayCamera(
+        route,
+        canvas.clientWidth,
+        canvas.clientHeight,
+        plan,
+      );
+      controls.target.x = view.x;
+      controls.target.z = view.z;
+      camera.position.set(0, 1000, 1000 * view.slope).add(controls.target);
+      camera.zoom = Math.min(
+        controls.maxZoom,
+        (2 * camera.right * view.scale) / canvas.clientWidth,
       );
     }
     if (street) {
@@ -508,7 +527,9 @@ export function mountCity(
       b: Stop | null,
       path: Point[] = [],
       inspect = false,
+      departures = false,
     ) {
+      bayLayout = departures;
       if (section) {
         scene.remove(section);
         dispose(section);
@@ -527,7 +548,7 @@ export function mountCity(
       level: number | null,
       walk: Walk | null,
       street: boolean,
-      selectedPlatform?: string,
+      selectedArea?: string,
     ) {
       if (network) {
         scene.remove(network);
@@ -535,7 +556,7 @@ export function mountCity(
         network = undefined;
       }
       if (net) {
-        network = transferLayer(net, level, walk, street, selectedPlatform);
+        network = transferLayer(net, level, walk, street, selectedArea);
         roadFallback = street;
         network.visible = !street || !roads;
         scene.add(network);

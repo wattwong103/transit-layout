@@ -27,6 +27,59 @@ const walk = path(10, [a, b], { highway: "footway" });
 const bay = (id, x, z, level) =>
   point(id, x, z, { highway: "bus_stop", local_ref: String(id), level });
 
+const square = (tags = {}, corner = b) =>
+  path(
+    42,
+    [corner, point(9, 140, 0), point(10, 140, 20), point(11, 100, 20), corner],
+    {
+      highway: "pedestrian",
+      area: "yes",
+      ...tags,
+    },
+  );
+test("an isolated bay in a pedestrian plaza can use a shared sidewalk end without extending the path", () => {
+  const n = make(
+    square(),
+    walk,
+    bay(5, 120, 10),
+    bay(6, 120, -1),
+    bay(7, 120, 10, "1"),
+  );
+  const [inside, outside, upstairs] = n.stops;
+  assert.deepEqual(inside.access, [1]);
+  assert.equal(inside.plaza, "way/42");
+  assert.deepEqual(outside.access, []);
+  assert.deepEqual(upstairs.access, []);
+  assert.deepEqual(n.lines, [["walk", [0, 1], 0]]);
+});
+test("a plaza approach requires a public pedestrian area and a real shared walk node", () => {
+  const stop = bay(5, 120, 10);
+  for (const plaza of [
+    square({ access: "private" }),
+    square({ access: "customers" }),
+    square({ foot: "no" }),
+    square({ level: "1" }),
+    square({ highway: "service" }),
+    square({}, point(999, 100, 0)),
+  ])
+    assert.deepEqual(make(walk, plaza, stop).stops[0].access, []);
+  for (const tags of [{ footway: "crossing" }, { access: "private" }])
+    assert.deepEqual(
+      make(path(10, [a, b], { highway: "footway", ...tags }), square(), stop)
+        .stops[0].access,
+      [],
+    );
+  assert.deepEqual(
+    make(
+      walk,
+      square(),
+      point(2, 100, 0, { barrier: "turnstile" }),
+      stop,
+    ).stops.find((s) => s.kind === "bus").access,
+    [],
+  );
+});
+
 test("Hachiko bay 29 is a local shuttle, Mark City is a coach terminal", () => {
   const data = make(
     point(1, 3, 7, {

@@ -8,7 +8,7 @@ export function transferLayer(
   level: number | null,
   walk: Walk | null,
   street: boolean,
-  selectedPlatform?: string,
+  selectedArea?: string,
 ) {
   const group = new T.Group();
   const batches = new Map<string, number[]>();
@@ -87,7 +87,7 @@ export function transferLayer(
       if (level !== null && level !== l) continue;
       const height = levelHeight * l + (type === "concourse" ? 0.18 : 0.24);
       const color =
-        selectedPlatform && id === selectedPlatform
+        selectedArea && id === selectedArea
           ? "#ad3e23"
           : type === "platform" || type === "platformEdge"
             ? "#eab75c"

@@ -108,14 +108,6 @@ export function withGuide(s: Stop): Stop {
       note: "Approximate stop. Verify bay 60 on the Tokyu map",
       guide: bays,
     };
-  if (s.ja === "バスタ新宿" && s.ref)
-    return {
-      ...s,
-      name: "Busta Shinjuku",
-      note: "Departures on 4F · Check board",
-      guide: basta,
-      signed: "4F",
-    };
   return boardingGuide(s);
 }
 export function secondary(s: Stop) {
@@ -145,6 +137,64 @@ function directions(to: Stop, from: Stop | null, mode: string) {
   });
   if (from) params.set("origin", [from.lat, from.lon].join(","));
   return "https://www.google.com/maps/dir/?" + params.toString();
+}
+function TerminalAccess({
+  terminal,
+}: {
+  terminal: NonNullable<Stop["terminal"]>;
+}) {
+  const shinjuku = terminal === "busta";
+  const a = terminal === "yaesuA";
+  return (
+    <details className="trip-options">
+      <summary>
+        From JR to{" "}
+        {shinjuku ? "Busta 4F" : a ? "Yaesu A · B1F" : "Yaesu B · B2F"}
+      </summary>
+      {shinjuku ? (
+        <p>
+          Use JR New South Gate (新南改札) for the direct connection. When it’s
+          closed, use South Gate. Follow signs for departures on 4F. Arrivals
+          are on 3F.
+        </p>
+      ) : (
+        <>
+          <p>
+            From the JR Yaesu gates, follow signs for Yaechika (八重洲地下街) on
+            B1F.{" "}
+            {a
+              ? "Continue to Tofrom Yaesu (トフロムヤエス). The A bays are on B1F."
+              : "Continue to Tokyo Midtown Yaesu (東京ミッドタウン八重洲). The ticket counter is on B1F. Go down to B2F for the B bays."}
+          </p>
+          <p>
+            Early and late access through the mall is limited. Check the street
+            route on the access map.
+          </p>
+        </>
+      )}
+      <p>
+        <Link
+          url={
+            shinjuku
+              ? "https://shinjuku-busterminal.co.jp/en/access/"
+              : "https://bt-tokyoyaesu.com/en/accessmap-a-en/"
+          }
+        >
+          Access map
+        </Link>
+        {" · "}
+        <Link
+          url={
+            shinjuku
+              ? "https://shinjuku-busterminal.co.jp/en/operation_busservice/"
+              : "https://bt-tokyoyaesu.com/en/gate-en/"
+          }
+        >
+          Today’s departures
+        </Link>
+      </p>
+    </details>
+  );
 }
 export function Trip({
   suggestions,
@@ -262,6 +312,13 @@ export function Trip({
             {s.note} {s.guide && <Link url={s.guide}>Guide</Link>}
           </p>
         )}
+        {!remote && (to?.plaza || from?.plaza) && (
+          <p>
+            Walk preview {to?.plaza ? "ends" : "starts"} at the plaza edge.
+            Follow local signs between the sidewalk and the bay.
+          </p>
+        )}
+        {to?.terminal && <TerminalAccess terminal={to.terminal} />}
         {to?.id === markTerminal && to.ref === "91;92" ? (
           <details className="trip-options">
             <summary>Getting to Mark City 5F</summary>
@@ -279,7 +336,8 @@ export function Trip({
             </p>
           </details>
         ) : (
-          suggestions && (
+          suggestions &&
+          (!to?.terminal || suggestions.length > 0) && (
             <details className="trip-options">
               <summary>Walk from an exit</summary>
               <label>

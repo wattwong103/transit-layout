@@ -23,7 +23,13 @@ Select a bus stop, coach bay, taxi stand, parking facility or platform before ch
 
 Shibuya also includes the [Odakyu departures at bay 3](https://transfer.navitime.biz/odakyubus/pc/diagram/BusAboardMap?stCode=00070333) and the [Owada shuttle at bay 29](https://shibu-cul.jp/access). Check the shuttle calendar for holiday suspensions. Search for **河口湖** or **Kawaguchiko** to see the [Mark City 5F assignments](https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240143). Use **Getting to Mark City 5F** for the [operator's approach guidance](https://www.tokyubus.co.jp/airport/terminal/pdf/smc_guide_jp.pdf). [Fukuras bay 9](https://www.tokyubus.co.jp/airport/easylim-shibuya.html) and Mark City bay 92 are separate airport departure points.
 
+For Shibuya **Bay 5**, the path ends on the sidewalk at the edge of the highlighted pedestrian plaza. The reported gap is straight-line separation from the pin. Follow signs on site. If the usual 12 m lookup fails, a bus pin inside a public pedestrian area can use the closest sidewalk node shared with that area's boundary on the same mapped level. This adds no network edges.
+
+Select **Bay A01** or **Bay B11** in Tokyo, or **Bay A1** in Shinjuku, before setting an origin. The viewer isolates the corresponding departure floor and shows the other mapped bays there. Tap a neighboring pin to change the selection. Clear the trip to return to the directory. Open **From JR** for the [Yaesu access map](https://bt-tokyoyaesu.com/en/accessmap-a-en/) or [Busta access map](https://shinjuku-busterminal.co.jp/en/access/), plus operator departure links. These outlines and pins do not establish pedestrian routes through a terminal. Signed floors can differ from OSM level numbers.
+
 ## Street approaches
+
+In Shibuya, **West plaza N** and **West plaza S** cover the blocks near bays 0–6 and 21–26. Some bus islands differ from the 2023 road model. Use the pin to open operator details and check current signs before crossing.
 
 At Shibuya, in **3D city** or **Top**, use **Street view** to inspect the east bays, Meiji-dori, exits B2 and B3, bays 71 and 72 or the Scramble area. The close views cut through buildings 5 m above each camera target. Choose **Overview** to restore the skyline. Rust marks local buses, purple marks highway buses and teal marks exits. When adjacent pins crowd one another, short lines connect displaced labels to their original positions. Select a pin to see its transfer details. Exits B2 and B3 and bays 52, 53, 56, 58, 71 and 72 also offer **Street detail** from a trip.
 

@@ -8,6 +8,22 @@ export const streetViews = [
   { id: "north", label: "B2 / B3 exits", x: 69, z: -205, y: 17, span: 94 },
   { id: "miyashita", label: "Bays 71 / 72", x: 56, z: -236, y: 17, span: 70 },
   { id: "crossing", label: "Scramble", x: -91, z: -166, y: 16, span: 162 },
+  {
+    id: "plaza-north",
+    label: "West plaza N",
+    x: -118,
+    z: -96,
+    y: 16,
+    span: 98,
+  },
+  {
+    id: "plaza-south",
+    label: "West plaza S",
+    x: -110,
+    z: -24,
+    y: 16,
+    span: 92,
+  },
 ];
 export type StreetView = (typeof streetViews)[number];
 type Label = { x: number; y: number; w: number };
@@ -119,6 +135,8 @@ export function streetPins(
     .filter(
       (s) =>
         onStreet(s) &&
+        (!view.id.startsWith("plaza-") ||
+          streetViewFor("shibuya", s) === view) &&
         Math.hypot(s.x - view.x, s.z - view.z) <= view.span * 0.8,
     )
     .sort(
@@ -140,6 +158,20 @@ export function streetViewFor(area: Area, stop: Stop | null) {
   )
     return streetViews.find((v) => v.id === "north");
   if (stop.kind !== "bus") return;
+  if (/^渋谷駅(ハチ公口)?$/.test(stop.ja)) {
+    const plaza = streetViews.find(
+      (v) =>
+        v.id ===
+        (["0", "1", "2", "3", "21", "22", "23", "29", "30"].includes(stop.ref)
+          ? "plaza-north"
+          : "plaza-south"),
+    );
+    if (
+      plaza &&
+      Math.hypot(stop.x - plaza.x, stop.z - plaza.z) < plaza.span / 2
+    )
+      return plaza;
+  }
   const view = streetViews.find(
     (v) =>
       v.id ===

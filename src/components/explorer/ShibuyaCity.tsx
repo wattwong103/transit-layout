@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import districts from "@/data/districts.json";
 import { explorerData } from "@/data/explorer";
+import { terminalGroup } from "@/lib/boarding";
 import {
   districtStreets,
   streetViewFor,
@@ -98,6 +99,11 @@ export default function ShibuyaCity({
   const link = place && stationLink(explorerData, place);
   const street = mode === "3d" || mode === "top";
   const stopList = useMemo(() => net?.stops.map(withGuide) ?? [], [net]);
+  const bays = useMemo(
+    () => terminalGroup(stopList, origin || street ? null : to),
+    [origin, street, stopList, to],
+  );
+  const departureFloor = bays[0]?.levels[0];
   const suggestions = useMemo(
     () =>
       net &&
@@ -134,12 +140,14 @@ export default function ShibuyaCity({
     () =>
       streetView
         ? streetPins(streetView, stopList, to)
-        : [
-            to,
-            from,
-            ...results.filter((s) => s.id !== from?.id && s.id !== to?.id),
-          ].filter((s): s is Stop => !!s),
-    [from, to, results, streetView, stopList],
+        : bays.length
+          ? bays
+          : [
+              to,
+              from,
+              ...results.filter((s) => s.id !== from?.id && s.id !== to?.id),
+            ].filter((s): s is Stop => !!s),
+    [from, to, results, streetView, stopList, bays],
   );
   const walk = useMemo(
     () => (walks && to ? walks.route(to) : null),
@@ -210,21 +218,31 @@ export default function ShibuyaCity({
       scene.current = undefined;
     };
   }, [area, attempt]);
-  const selectedPlatform =
+  const selectedArea =
     to?.kind === "platform"
       ? to.id
       : from?.kind === "platform"
         ? from.id
-        : undefined;
+        : (to?.plaza ?? from?.plaza);
   useEffect(() => {
     const points =
       net && walk ? (section ?? walk).path.map((i) => net.nodes[i]) : [];
-    if (net && selectedPlatform && !section) {
+    if (net && selectedArea && !section) {
       for (const [, shape, id] of net.areas)
-        if (id === selectedPlatform) points.push(...shape);
+        if (id === selectedArea) points.push(...shape);
+    }
+    if (departureFloor !== undefined) {
+      for (const bay of bays) points.push([bay.x, bay.z, departureFloor]);
     }
     if (street) scene.current?.locate(null, null);
-    else scene.current?.locate(from, to, points, !!section);
+    else
+      scene.current?.locate(
+        from,
+        to,
+        points,
+        !!section,
+        departureFloor !== undefined,
+      );
     scene.current?.show(mode, place, streetView);
   }, [
     mode,
@@ -235,13 +253,21 @@ export default function ShibuyaCity({
     walk,
     net,
     section,
-    selectedPlatform,
+    selectedArea,
+    departureFloor,
+    bays,
     streetView,
     street,
   ]);
   useEffect(() => {
-    scene.current?.layer(net, level, walk, street, selectedPlatform);
-  }, [net, level, walk, street, attempt, selectedPlatform]);
+    scene.current?.layer(
+      net,
+      departureFloor ?? level,
+      walk,
+      street,
+      selectedArea,
+    );
+  }, [net, level, walk, street, attempt, selectedArea, departureFloor]);
   useEffect(() => {
     scene.current?.setOpacity(opacity / 100);
   }, [opacity, attempt]);
@@ -785,19 +811,23 @@ export default function ShibuyaCity({
         </div>
         <footer className="city-footer">
           <span role="status">
-            {map === "error"
-              ? "GSI tiles unavailable"
-              : map === "loading"
-                ? "Loading GSI map…"
-                : street
-                  ? roads === "ready"
-                    ? district.buildings + " buildings · LoD3 streets"
-                    : roads === "error"
-                      ? "Street detail unavailable"
-                      : "Loading streets…"
-                  : mode === "map"
-                    ? "North up · Check signs"
-                    : "Levels separated for clarity"}
+            {streetView?.id.startsWith("plaza-")
+              ? "Older roads · Check bay signs"
+              : departureFloor !== undefined
+                ? "Bay layout · " + to?.signed + " only"
+                : map === "error"
+                  ? "GSI tiles unavailable"
+                  : map === "loading"
+                    ? "Loading GSI map…"
+                    : street
+                      ? roads === "ready"
+                        ? district.buildings + " buildings · LoD3 streets"
+                        : roads === "error"
+                          ? "Street detail unavailable"
+                          : "Loading streets…"
+                      : mode === "map"
+                        ? "North up · Check signs"
+                        : "Levels separated for clarity"}
           </span>
           <span>
             <a

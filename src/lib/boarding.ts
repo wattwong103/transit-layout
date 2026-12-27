@@ -1,11 +1,11 @@
-import type { Stop } from "./mobility";
+import type { Point, Stop } from "./mobility";
 
 export const tokyu =
   "https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240084";
 export const keio =
   "https://transfer.navitime.biz/bus-navi/pc/diagram/BusAboardMap?stCode=00018469";
 const toei = "https://www.kotsu.metro.tokyo.jp/bus/noriba/shibuya.html";
-const yaesu = "https://bt-tokyoyaesu.com/floormap/";
+const yaesu = "https://bt-tokyoyaesu.com/en/floormap-en/";
 const jr = "https://www.jrbuskanto.co.jp/jwp/bus_stop/tokyo";
 export const markBays =
   "https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240143";
@@ -153,6 +153,40 @@ const shibuya: Record<string, Boarding> = {
     "渋谷区役所 代々木",
   ],
 };
+// North stays at the top so adjacent rows of bays do not project onto one
+// another. Allow a label margin and leave room for the trip card below.
+export function bayCamera(
+  points: Point[],
+  width: number,
+  height: number,
+  plan: boolean,
+) {
+  const xs = points.map((p) => p[0]),
+    zs = points.map((p) => p[1]);
+  const dx = Math.max(...xs) - Math.min(...xs),
+    dz = Math.max(...zs) - Math.min(...zs);
+  const scale = Math.min(width / (dx + 22), (height * 0.54) / (dz + 18));
+  const slope = plan ? 0.00012 : 0.8;
+  const tilt = 1 / Math.hypot(1, slope);
+  return {
+    scale,
+    slope,
+    tilt,
+    x: Math.min(...xs) + dx / 2,
+    z: Math.min(...zs) + dz / 2 + (height * 0.06) / (scale * tilt),
+  };
+}
+
+export function terminalGroup(stops: Stop[], selected: Stop | null) {
+  if (!selected?.terminal) return [];
+  return [
+    selected,
+    ...stops.filter(
+      (s) => s.id !== selected.id && s.terminal === selected.terminal,
+    ),
+  ];
+}
+
 export function boardingGuide(stop: Stop): Stop {
   if (stop.dropOff)
     return {
@@ -175,10 +209,39 @@ export function boardingGuide(stop: Stop): Stop {
       };
     if (stop.ja === "東京駅八重洲口" && /^[1-9]$/.test(stop.ref))
       return { ...stop, note: "JR coaches · Yaesu South Gate", guide: jr };
-    const terminal = /^バスターミナル東京八重洲 地下([AB])$/.exec(stop.ja)?.[1];
-    if (terminal && stop.ref.startsWith(terminal))
+    if (
+      stop.ja === "バスタ新宿" &&
+      /^(A[1-3]|B[4-6]|C[7-9]|D1[0-2])$/.test(stop.ref) &&
+      stop.levels.length === 1 &&
+      stop.levels[0] === 3
+    )
       return {
         ...stop,
+        name: "Busta Shinjuku",
+        terminal: "busta",
+        signed: "4F",
+        keywords: "JR New South Gate 新南改札 Expressway Bus Terminal",
+        note: "Departures · Check board",
+        guide: "https://shinjuku-busterminal.co.jp/en/floormap/4f.html",
+      };
+    const terminal = /^バスターミナル東京八重洲 地下([AB])$/.exec(stop.ja)?.[1];
+    if (
+      terminal &&
+      (terminal === "A" ? /^A0[1-7]$/ : /^B1[1-6]$/).test(stop.ref)
+    )
+      return {
+        ...stop,
+        ...(stop.levels.length === 1 &&
+        stop.levels[0] === (terminal === "A" ? -1 : -2)
+          ? {
+              terminal: terminal === "A" ? "yaesuA" : "yaesuB",
+              signed: terminal === "A" ? "B1F" : "B2F",
+              keywords:
+                terminal === "A"
+                  ? "Tofrom Yaesu トフロムヤエス Yaechika"
+                  : "Tokyo Midtown Yaesu 東京ミッドタウン八重洲 Yaechika",
+            }
+          : {}),
         note: `Underground ${terminal} · Check the board in Terminal ${terminal}`,
         guide: yaesu,
       };

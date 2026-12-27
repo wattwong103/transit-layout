@@ -45,7 +45,7 @@ test("West cutaway excludes duplicate room volumes and shell and keeps all floor
 import assert from "node:assert/strict";
 import { b2Interior } from "../src/data/interior";
 import { approach, floorFocus, networkFrame } from "../src/lib/mobility";
-import { boardingGuide } from "../src/lib/boarding";
+import { boardingGuide, terminalGroup } from "../src/lib/boarding";
 import { platformGuide } from "../src/lib/platforms";
 import { streetViews, streetViewFor, streetPins } from "../src/lib/streets";
 test("street pins prioritize the trip and exclude underground-only and distant places", () => {
@@ -137,7 +137,29 @@ test("district street views separate surface bays from underground coaches and u
   );
 });
 
-test("street view links are restricted to the Shibuya east-side survey and matching references", () => {
+test("west plaza links use the surveyed street blocks and separate the north and south approaches", () => {
+  const bay = { ...stop(1, "bus"), ja: "渋谷駅", ref: "5", x: -124, z: -20 };
+  assert.equal(streetViewFor("shibuya", bay)?.id, "plaza-south");
+  const plaza = streetViewFor("shibuya", bay)!;
+  assert.deepEqual(
+    streetPins(
+      plaza,
+      [bay, { ...bay, ref: "8", z: 46 }, { ...bay, ref: "7", z: 23 }],
+      null,
+    ),
+    [bay],
+  );
+  assert.equal(
+    streetViewFor("shibuya", { ...bay, ref: "22", x: -114, z: -85 })?.id,
+    "plaza-north",
+  );
+  assert.equal(
+    streetViewFor("shibuya", { ...bay, ref: "8", z: 46 }),
+    undefined,
+  );
+  assert.equal(streetViewFor("shibuya", { ...bay, x: 140 }), undefined);
+});
+test("street view links are restricted to surveyed approaches and matching references", () => {
   const east = {
     ...stop(1, "bus"),
     id: "node/2674504693",
@@ -287,6 +309,42 @@ test("Tokyo underground terminal guides distinguish A and B from JR surface coac
     assert.ok(s.guide?.includes(ref === "1" ? "jrbuskanto" : "bt-tokyoyaesu"));
     assert.ok(s.note?.includes(ref === "1" ? "South" : ref[0]));
   }
+});
+
+test("terminal layouts keep each signed departure floor separate and skip unrelated or changed bays", () => {
+  const bay = (id: number, ja: string, ref: string, l: number) =>
+    boardingGuide({
+      ...stop(0, "coach"),
+      id: "node/" + id,
+      ja,
+      ref,
+      levels: [l],
+    });
+  const a = bay(1, "バスターミナル東京八重洲 地下A", "A01", -1);
+  const b = bay(2, "バスターミナル東京八重洲 地下B", "B16", -2);
+  const c = bay(3, "バスタ新宿", "A1", 3);
+  const d = bay(4, "バスタ新宿", "D12", 3);
+  const stops = [
+    a,
+    b,
+    c,
+    d,
+    bay(5, "バスタ新宿", "A3", 2),
+    bay(6, "バスタ新宿", "D13", 3),
+    bay(7, "Other", "C9", 3),
+  ];
+  assert.deepEqual(
+    stops.map((s) => s.signed),
+    ["B1F", "B2F", "4F", "4F", undefined, undefined, undefined],
+  );
+  assert.deepEqual(terminalGroup(stops, d), [d, c]);
+  assert.deepEqual(terminalGroup(stops, a), [a]);
+  assert.deepEqual(terminalGroup(stops, stops[5]), []);
+  assert.deepEqual(terminalGroup(stops, null), []);
+  assert.deepEqual(filterStops(stops, "coach", "new south gate", null), [c, d]);
+  assert.deepEqual(filterStops(stops, "coach", "Midtown", null), [b]);
+  assert.deepEqual(filterStops([a, b], "coach", "Yaechika", null), [a, b]);
+  assert.deepEqual(filterStops([a, b], "coach", "Yaechika", -2), [b]);
 });
 
 test("one district cannot use another district's graph indices", () => {

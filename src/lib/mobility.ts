@@ -54,6 +54,8 @@ export type Stop = {
   operator?: string;
   routes?: string;
   dropOff?: boolean;
+  plaza?: string;
+  terminal?: "busta" | "yaesuA" | "yaesuB";
   destination?: string;
   keywords?: string;
   note?: string;

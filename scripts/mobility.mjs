@@ -1,7 +1,7 @@
 // Keep OSM-derived data in a separate downloadable database (ODbL).
 const rad = Math.PI / 180;
 const round = (n) => Math.round(n * 100) / 100;
-export const formatVersion = 6;
+export const formatVersion = 7;
 const isWalkable = (kind) =>
   ["walk", "steps", "crossing", "escalator"].includes(kind);
 function levels(t) {
@@ -111,6 +111,7 @@ export function compile(osm, origin) {
     lines = [],
     areas = [],
     stops = [],
+    plazas = [],
     footprints = new Map(),
     access = new Map(),
     byId = new Map();
@@ -201,6 +202,26 @@ export function compile(osm, origin) {
             : null;
     if (!area && !kind) continue;
     const loops = outlines(e);
+    if (
+      e.type === "way" &&
+      t.highway === "pedestrian" &&
+      t.area === "yes" &&
+      (!t.access || ["yes", "public", "permissive"].includes(t.access)) &&
+      (!t.foot || ["yes", "designated", "permissive"].includes(t.foot)) &&
+      (!t.level || lv.length === 1) &&
+      !t.indoor &&
+      !t.bridge &&
+      !t.tunnel &&
+      e.nodes.length >= 4 &&
+      e.nodes[0] === e.nodes.at(-1)
+    ) {
+      plazas.push({
+        id: "way/" + e.id,
+        boundary: e.nodes,
+        ring: e.geometry.map((p) => local(p)),
+        level: lv[0] ?? 0,
+      });
+    }
     if (area)
       for (const ring of loops) {
         if (ring.length >= 4 && same(ring[0], ring.at(-1)))
@@ -272,6 +293,9 @@ export function compile(osm, origin) {
     new Set(
       lines.filter(([kind]) => isWalkable(kind)).flatMap((line) => line[1]),
     ),
+  );
+  const sidewalks = new Set(
+    lines.filter(([kind]) => kind === "walk").flatMap((line) => line[1]),
   );
   function inside(x, z, ring) {
     let inRing = false;
@@ -346,6 +370,30 @@ export function compile(osm, origin) {
         s.access = [mid];
         line[1] = [i, mid];
         lines.push([kind, [mid, j], direction]);
+      }
+    } else if (
+      (s.kind === "bus" || s.kind === "coach") &&
+      s.id.startsWith("node/")
+    ) {
+      // A bay can lie deep inside a pedestrian square. Stop at a sidewalk
+      // node shared with its boundary. Never draw an edge across the square.
+      let distance = Infinity;
+      for (const plaza of plazas) {
+        if (
+          s.levels.length ? !s.levels.includes(plaza.level) : plaza.level !== 0
+        )
+          continue;
+        if (!inside(s.x, s.z, plaza.ring)) continue;
+        for (const id of plaza.boundary) {
+          const i = byId.get(id + "/" + plaza.level);
+          if (!sidewalks.has(i) || gates.has(id) || blocked.has(id)) continue;
+          const d = Math.hypot(s.x - nodes[i][0], s.z - nodes[i][1]);
+          if (d < distance) {
+            distance = d;
+            s.access = [i];
+            s.plaza = plaza.id;
+          }
+        }
       }
     }
   }

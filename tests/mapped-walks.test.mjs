@@ -4,9 +4,57 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { formatVersion } from "../scripts/mobility.mjs";
 import mobility from "../.test-dist/src/lib/mobility.js";
+import boarding from "../.test-dist/src/lib/boarding.js";
+import streets from "../.test-dist/src/lib/streets.js";
 
 const districts = JSON.parse(await readFile("src/data/districts.json", "utf8"));
 for (const area of Object.keys(districts)) {
+  if (area !== "shibuya")
+    test(
+      area + " departure pins fit the terminal in both plan and 3D",
+      async () => {
+        const net = JSON.parse(
+          await readFile("public/" + area + "-mobility.json", "utf8"),
+        );
+        const stops = net.stops.map(boarding.boardingGuide);
+        const departures = stops.filter((s) => s.terminal);
+        assert.ok(departures.length > 0);
+        for (const first of departures) {
+          const bays = boarding.terminalGroup(stops, first);
+          const points = bays.map((s) => [s.x, s.z, s.levels[0]]);
+          for (const [width, height] of [
+            [320, 470],
+            [360, 676],
+            [830, 690],
+          ]) {
+            for (const plan of [false, true]) {
+              const { scale, tilt, z, x } = boarding.bayCamera(
+                points,
+                width,
+                height,
+                plan,
+              );
+              const placed = [];
+              for (const bay of bays) {
+                const slot = streets.streetLabel(
+                  width / 2 + (bay.x - x) * scale,
+                  height / 2 + (bay.z - z) * scale * tilt,
+                  18 + bay.ref.length * 7,
+                  width,
+                  height,
+                  placed,
+                );
+                assert.ok(
+                  slot,
+                  first.ref + " hides " + bay.ref + " at " + width,
+                );
+                placed.push(slot);
+              }
+            }
+          }
+        }
+      },
+    );
   test(
     area +
       " exit walks remain contiguous and stair exclusions never add a path",
