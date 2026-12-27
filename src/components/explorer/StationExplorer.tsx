@@ -7,6 +7,7 @@ import { getSelection } from "@/lib/explorer";
 import districts from "@/data/districts.json";
 import type { Endpoint } from "@/lib/mobility";
 import { districtLandmarks, type Area, type Landmark } from "@/lib/shibuya";
+import { undergroundHash } from "@/lib/west";
 import type {
   ContextMode,
   ExplorerLevelId,
@@ -76,7 +77,11 @@ export default function StationExplorer() {
       setArea(hash.slice(1) as Area);
     if (hash === "#station") setView("3d");
     if (hash === "#west-passage") setView("west");
-    if (hash === "#underground") setView("underground");
+    for (const id of Object.keys(districts) as Area[])
+      if (hash === undergroundHash(id)) {
+        setArea(id);
+        setView("underground");
+      }
     if (hash === "#plan") {
       setView("2d");
       setActiveLevel("B2");
@@ -143,7 +148,7 @@ export default function StationExplorer() {
       next === "city"
         ? "#" + area
         : next === "underground"
-          ? "#underground"
+          ? undergroundHash(area)
           : next === "west"
             ? "#west-passage"
             : next === "2d"
@@ -302,6 +307,7 @@ export default function StationExplorer() {
       </header>
       {view === "west" || view === "underground" ? (
         <WestPassage
+          area={area}
           key={view}
           underground={view === "underground"}
           other={() => navigate(view === "west" ? "underground" : "west")}

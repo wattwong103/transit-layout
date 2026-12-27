@@ -1,11 +1,16 @@
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { base, cityLabelPosition, districtTiles } from "@/lib/shibuya";
+import {
+  base,
+  cityLabelPosition,
+  districtTiles,
+  type Area,
+} from "@/lib/shibuya";
 import {
   passageParts,
   showPart,
-  concourseParts,
+  undergroundViews,
   concourseFocus,
   type WestMode,
 } from "@/lib/west";
@@ -17,6 +22,7 @@ export function mountWest(
   missing: () => void,
   select: (id: string) => void,
   underground: boolean,
+  area: Area,
 ) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -91,7 +97,7 @@ export function mountWest(
     const offset = plan
       ? new T.Vector3(0, 400, 0.01)
       : underground
-        ? new T.Vector3(-46, 260, 176)
+        ? new T.Vector3(-92, 520, 352)
         : new T.Vector3(-110, 186, 218);
     if (room === passageParts[0].id || room === passageParts[2].id)
       offset.set(84, 130, 238);
@@ -122,7 +128,7 @@ export function mountWest(
     if (map.children.length) return;
     const loader = new T.TextureLoader();
     for (const tile of districtTiles(
-      "shibuya",
+      area,
       underground ? 17 : 18,
       full.getCenter(new T.Vector3()),
     )) {
@@ -138,7 +144,7 @@ export function mountWest(
           opacity: 0.72,
         }),
       );
-      panel.position.set(tile.x, 0, tile.z);
+      panel.position.set(tile.x, full.min.y - 1, tile.z);
       map.add(panel);
     }
   }
@@ -158,7 +164,7 @@ export function mountWest(
   }
   async function load() {
     const response = await fetch(
-      base + (underground ? "shibuya-underground.glb" : "shibuya-west.glb"),
+      base + (underground ? area + "-underground.glb" : "shibuya-west.glb"),
       {
         signal: abort.signal,
       },
@@ -213,9 +219,10 @@ export function mountWest(
     }
     old.forEach((m) => m.dispose());
     if (underground) {
-      if (floors.length !== 3) throw Error("Incomplete underground floors");
+      if (floors.length !== (area === "shibuya" ? 3 : 1))
+        throw Error("Incomplete underground floors");
       full.setFromObject(root);
-      for (const { id, x, z, span } of concourseParts) {
+      for (const { id, x, z, span } of undergroundViews[area]) {
         regions.set(
           id,
           new T.Box3().setFromCenterAndSize(
@@ -262,7 +269,7 @@ export function mountWest(
     if (hit)
       select(
         underground
-          ? concourseFocus(hit.point.x, hit.point.z)
+          ? concourseFocus(hit.point.x, hit.point.z, area)
           : hit.object.userData.room,
       );
   }

@@ -1,6 +1,21 @@
 import test from "node:test";
 import { passageParts, showPart } from "../src/lib/west";
-import { concourseFocus, concourseParts } from "../src/lib/west";
+import {
+  concourseFocus,
+  concourseParts,
+  undergroundViews,
+  undergroundHash,
+} from "../src/lib/west";
+test("each district opens its own PLATEAU cutaway in its own local frame", () => {
+  for (const area of ["shibuya", "tokyo", "shinjuku"] as const) {
+    const views = undergroundViews[area];
+    assert.equal(views.length, 5);
+    for (const p of views) assert.equal(concourseFocus(p.x, p.z, area), p.id);
+  }
+  assert.equal(undergroundHash("shibuya"), "#underground");
+  assert.equal(undergroundHash("tokyo"), "#tokyo-underground");
+  assert.equal(undergroundHash("shinjuku"), "#shinjuku-underground");
+});
 test("underground focus uses horizontal coordinates independent of floor height", () => {
   for (const part of concourseParts)
     assert.equal(concourseFocus(part.x, part.z), part.id);

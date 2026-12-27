@@ -1,3 +1,5 @@
+import type { Area } from "./shibuya";
+
 // Labels describe the mesh. The facility archive contains no floor names.
 export const passageParts = [
   {
@@ -26,8 +28,8 @@ export const passageParts = [
   },
 ];
 export type WestMode = "inside" | "outside" | "locate";
-export const concourseSource =
-  "https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2023";
+export const undergroundHash = (area: Area) =>
+  area === "shibuya" ? "#underground" : "#" + area + "-underground";
 // These are camera centres in the local Shibuya frame, not exit locations.
 export const concourseParts = [
   {
@@ -76,11 +78,109 @@ export const concourseParts = [
     color: "#804764",
   },
 ];
-export function concourseFocus(x: number, z: number) {
+export const undergroundViews: Record<Area, typeof concourseParts> = {
+  shibuya: concourseParts,
+  tokyo: [
+    {
+      id: "north",
+      x: 152,
+      z: -126,
+      span: 167,
+      name: "Northern approach",
+      detail: "Yaesu side · north",
+      color: "#b8583c",
+    },
+    {
+      id: "east",
+      x: 224,
+      z: -22,
+      span: 160,
+      name: "Eastern stairs",
+      detail: "North-east entrances",
+      color: "#996320",
+    },
+    {
+      id: "central",
+      x: 143,
+      z: 74,
+      span: 195,
+      name: "Central hall",
+      detail: "B1 passage network",
+      color: "#348079",
+    },
+    {
+      id: "south",
+      x: 107,
+      z: 223,
+      span: 188,
+      name: "Southern corridor",
+      detail: "South end of the model",
+      color: "#4a6386",
+    },
+    {
+      id: "branch",
+      x: 335,
+      z: 164,
+      span: 196,
+      name: "East branch",
+      detail: "Passage toward the east",
+      color: "#804764",
+    },
+  ],
+  shinjuku: [
+    {
+      id: "west",
+      x: -148,
+      z: -311,
+      span: 185,
+      name: "West hall",
+      detail: "West side of the model",
+      color: "#b8583c",
+    },
+    {
+      id: "station",
+      x: 17,
+      z: -205,
+      span: 194,
+      name: "Station side",
+      detail: "Southern approaches",
+      color: "#996320",
+    },
+    {
+      id: "center",
+      x: 50,
+      z: -315,
+      span: 150,
+      name: "Central link",
+      detail: "East–west passage",
+      color: "#348079",
+    },
+    {
+      id: "east",
+      x: 190,
+      z: -367,
+      span: 209,
+      name: "East hall",
+      detail: "Eastern branches",
+      color: "#4a6386",
+    },
+    {
+      id: "north",
+      x: 47,
+      z: -475,
+      span: 249,
+      name: "North passage",
+      detail: "Northern approaches",
+      color: "#804764",
+    },
+  ],
+};
+export function concourseFocus(x: number, z: number, area: Area = "shibuya") {
   const distance = (p: (typeof concourseParts)[number]) =>
     Math.hypot(x - p.x, z - p.z);
-  return concourseParts.reduce((a, b) => (distance(a) < distance(b) ? a : b))
-    .id;
+  return undergroundViews[area].reduce((a, b) =>
+    distance(a) < distance(b) ? a : b,
+  ).id;
 }
 export const westSource =
   "https://www.geospatial.jp/ckan/dataset/plateau-uc24-13/resource/8e5c37d1-4749-416d-988a-4d15f0fb926c";

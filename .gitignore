@@ -34,5 +34,5 @@ next-env.d.ts
 /public/shinjuku-2023.glb
 /public/*-mobility.json
 /public/shibuya-west.glb
-/public/shibuya-underground.glb
+/public/*-underground.glb
 /public/shibuya-streets.glb

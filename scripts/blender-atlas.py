@@ -78,14 +78,16 @@ def transfers(network):
 
 def passage(root, scene, district):
     west = district == "west"
-    scene.name = "Shibuya | West passage" if west else "Shibuya | Underground"
+    city = district.removesuffix("-underground") if "-" in district else "shibuya"
+    model = "west" if west else "underground"
+    scene.name = "Shibuya | West passage" if west else city.title() + " | Underground"
     scene["source"] = (
         "Adapted from MLIT PLATEAU UC24-13-02 / JR East Consultants, December 2024"
-        if west else "Adapted from Tokyo Metropolitan Government / PLATEAU Shibuya 2023"
+        if west else f"Adapted from Tokyo Metropolitan Government / PLATEAU {city.title()} 2023"
     )
     datum = "ellipsoidal metres" if west else "EPSG:6697 height"
-    scene["frame"] = "Shibuya scaled Mercator, X east, Y north, Z " + datum
-    bpy.ops.import_scene.gltf(filepath=str(root / f"public/shibuya-{district}.glb"))
+    scene["frame"] = city.title() + " scaled Mercator, X east, Y north, Z " + datum
+    bpy.ops.import_scene.gltf(filepath=str(root / f"public/{city}-{model}.glb"))
     groups = {}
     keys = set()
     corners = []
@@ -104,8 +106,10 @@ def passage(root, scene, district):
             corners.extend(obj.matrix_world @ mathutils.Vector(p) for p in obj.bound_box)
     if west and (len(keys) != 342 or len(corners) != 32 or len(groups["FloorSurface"].objects) != 10):
         raise ValueError("Incomplete passage")
-    if not west and (len(keys) != 12 or sum(obj["count"] for obj in groups["Door"].objects) != 188):
-        raise ValueError("Incomplete underground model")
+    if not west:
+        expected = {"shibuya": (12, 188), "tokyo": (5, 26), "shinjuku": (5, 1364)}
+        if (len(keys), sum(obj["count"] for obj in groups["Door"].objects)) != expected[city]:
+            raise ValueError("Incomplete underground model")
     bpy.ops.object.select_all(action="DESELECT")
     low = mathutils.Vector(map(min, zip(*corners)))
     high = mathutils.Vector(map(max, zip(*corners)))
@@ -133,7 +137,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.unit_settings.system = "METRIC"
-    if district in ("west", "underground"):
+    if district in ("west", "underground", "tokyo-underground", "shinjuku-underground"):
         passage(root, scene, district)
         bpy.ops.wm.save_as_mainfile(filepath=str(output))
         return

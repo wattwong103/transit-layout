@@ -359,11 +359,17 @@ export default function ShibuyaCity({
             >
               Find exits &amp; transfers <span>→</span>
             </button>
-            {area === "shibuya" && (
-              <button className="west-link" onClick={openUnderground}>
-                Underground <span>B1–B3 cutaway →</span>
-              </button>
-            )}
+            <button className="west-link" onClick={openUnderground}>
+              Underground{" "}
+              <span>
+                {
+                  { shibuya: "B1–B3", tokyo: "Yaesu B1", shinjuku: "North" }[
+                    area
+                  ]
+                }{" "}
+                cutaway →
+              </span>
+            </button>
             {area === "shibuya" && (
               <button className="west-link" onClick={openWest}>
                 West passage <span>3D cutaway →</span>
@@ -665,7 +671,7 @@ export default function ShibuyaCity({
               </button>
             </div>
           )}
-          {street && !place && !streetView && area === "shibuya" && (
+          {street && !place && !streetView && (
             <div className="mobile-cutaways">
               <button
                 className="west-link mobile-west"
@@ -673,9 +679,11 @@ export default function ShibuyaCity({
               >
                 Underground ↗
               </button>
-              <button className="west-link mobile-west" onClick={openWest}>
-                West passage ↗
-              </button>
+              {area === "shibuya" && (
+                <button className="west-link mobile-west" onClick={openWest}>
+                  West passage ↗
+                </button>
+              )}
             </div>
           )}
           {street && model === "ready" && (

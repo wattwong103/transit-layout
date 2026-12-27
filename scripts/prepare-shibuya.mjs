@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { exportGLB } from "./export-glb.mjs";
 import { underground } from "./underground.mjs";
 import { streetModel } from "./street-model.mjs";
+import { triangulate } from "./triangulate.mjs";
 
 function validate(bytes, count) {
   const json = JSON.parse(
@@ -19,29 +20,6 @@ function validate(bytes, count) {
     throw new Error(
       "Expected a district GLB with the configured PLATEAU building IDs",
     );
-}
-
-// Triangulate in the plane with the largest projected area, including courtyard holes.
-function triangulate(rings) {
-  const vertices = rings.flat().map((p) => new THREE.Vector3(...p));
-  const normal = new THREE.Vector3();
-  const count = rings[0].length;
-  for (let i = 0; i < count; i++)
-    normal.add(
-      new THREE.Vector3().crossVectors(vertices[i], vertices[(i + 1) % count]),
-    );
-  const magnitudes = normal.toArray().map(Math.abs);
-  const axis = magnitudes.indexOf(Math.max(...magnitudes));
-  if (magnitudes[axis] < 1e-6) return [];
-  const loops = rings.map((r) =>
-    r.map((p) => new THREE.Vector2(p[(axis + 1) % 3], p[(axis + 2) % 3])),
-  );
-  const faces = THREE.ShapeUtils.triangulateShape(loops[0], loops.slice(1));
-  return faces.flatMap((face) =>
-    (normal.getComponent(axis) < 0 ? face.reverse() : face).map(
-      (i) => vertices[i],
-    ),
-  );
 }
 
 async function generate(area) {
@@ -108,9 +86,9 @@ for (const [area, { buildings: count }] of Object.entries(districts)) {
   console.log(area, count, "buildings ready");
 }
 
-async function detail(layer, convert, verify) {
+async function detail(area, layer, convert, verify) {
   const target = new URL(
-    "../public/shibuya-" + layer + ".glb",
+    "../public/" + area + "-" + layer + ".glb",
     import.meta.url,
   );
   const cached = await readFile(target).catch((err) => {
@@ -123,7 +101,7 @@ async function detail(layer, convert, verify) {
         JSON.parse(
           execFileSync(
             "python3",
-            ["scripts/shibuya-surfaces.py", "shibuya", layer],
+            ["scripts/shibuya-surfaces.py", area, layer],
             { maxBuffer: 32 * 1024 * 1024, encoding: "utf8" },
           ),
         ),
@@ -135,26 +113,36 @@ async function detail(layer, convert, verify) {
   verify(nodes);
   validate(bytes, nodes.length);
   if (!cached) await writeFile(target, bytes);
-  console.log("Shibuya", layer, nodes.length, "batches ready");
+  console.log(area, layer, nodes.length, "batches ready");
 }
 
-await detail("underground", underground, (nodes) => {
-  const totals = {};
-  for (const {
-    extras: { type, count },
-  } of nodes)
-    totals[type] = (totals[type] ?? 0) + count;
-  if (
-    totals.FloorSurface !== 145 ||
-    totals.Door !== 188 ||
-    totals.IntBuildingInstallation !== 5 ||
-    totals.InteriorWallSurface !== 1802 ||
-    totals.Window !== 23 ||
-    new Set(nodes.map((n) => n.extras.room)).size !== 3
-  )
-    throw Error("Unexpected Shibuya underground coverage");
-});
-await detail("streets", streetModel, (nodes) => {
+const coverage = {
+  shibuya: [145, 188, 5, 1802, 23, 3],
+  tokyo: [25, 26, 26, 25, 2, 1],
+  shinjuku: [1911, 1364, 1, 5476, 62, 1],
+};
+for (const [
+  area,
+  [floors, doors, fixtures, walls, windows, groups],
+] of Object.entries(coverage)) {
+  await detail(area, "underground", underground, (nodes) => {
+    const totals = {};
+    for (const {
+      extras: { type, count },
+    } of nodes)
+      totals[type] = (totals[type] ?? 0) + count;
+    if (
+      totals.FloorSurface !== floors ||
+      totals.Door !== doors ||
+      totals.IntBuildingInstallation !== fixtures ||
+      totals.InteriorWallSurface !== walls ||
+      totals.Window !== windows ||
+      new Set(nodes.map((n) => n.extras.room)).size !== groups
+    )
+      throw Error("Unexpected underground coverage in " + area);
+  });
+}
+await detail("shibuya", "streets", streetModel, (nodes) => {
   const layers = Object.fromEntries(
     nodes.map(({ extras }) => [extras.type, extras.triangles]),
   );

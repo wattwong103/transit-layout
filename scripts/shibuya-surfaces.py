@@ -34,7 +34,11 @@ SOURCES = {
     }),
 }
 
-UNDERGROUND = (467812947, 3373573, "4e0bb57eca7facdbdca9150247ce29e37118a6578636c20ccd1383191edbc193")
+UNDERGROUND = {
+    "shibuya": (53393596, 467812947, 3373573, "4e0bb57eca7facdbdca9150247ce29e37118a6578636c20ccd1383191edbc193"),
+    "tokyo": (53394611, 1918776597, 2182574, "d4490cee4bbadf44ff80e327defe3298a783baf503f891b2ebe61cd147f0dec0"),
+    "shinjuku": (53394536, 386355719, 4073265, "37e91af3276c2ee8fc61369409c8d54f85af0e796458474da99abedaa8c9ae3a"),
+}
 AREA = sys.argv[1] if len(sys.argv) > 1 else "shibuya"
 latitude, LON, archive, tiles = SOURCES[AREA]
 LAT = math.radians(latitude)
@@ -88,14 +92,16 @@ def extract(mesh, source):
 
 
 def underground():
-    root = ET.fromstring(extract("53393596 ubld", UNDERGROUND))
-    # The audited file has triangulated lod4 polygons. A wall can consist
-    # entirely of openings, so avoid recursing into doors when reading walls.
+    tile, *source = UNDERGROUND[AREA]
+    root = ET.fromstring(extract(f"{tile} ubld", source))
+    # Shinjuku stores boundaries outside Room. Keep building-level installations
+    # in Tokyo too. Shibuya's three room groups have their own interior fixtures.
+    grouping = "Room" if AREA == "shibuya" else "UndergroundBuilding"
     batches = []
-    for room in root.findall(".//{*}Room"):
+    for room in root.findall(".//{*}" + grouping):
         key = room.attrib["{http://www.opengis.net/gml}id"]
         for kind in ("FloorSurface", "InteriorWallSurface", "Door", "Window", "IntBuildingInstallation"):
-            vertices = []
+            faces = []
             count = 0
             prop = "lod4Geometry" if kind == "IntBuildingInstallation" else "lod4MultiSurface"
             for feature in room.findall(".//{*}" + kind):
@@ -106,12 +112,9 @@ def underground():
                     positions = polygon.findall(".//{*}posList")
                     if len(positions) != 1:
                         raise ValueError("Unexpected interior rings")
-                    triangle = ring(positions[0])
-                    if len(triangle) != 3:
-                        raise ValueError("Expected triangular interior surfaces")
-                    vertices.extend(v for p in triangle for v in p)
-            if vertices:
-                batches.append(dict(type=kind, room=key, count=count, vertices=vertices))
+                    faces.append(ring(positions[0]))
+            if faces:
+                batches.append(dict(type=kind, room=key, count=count, faces=faces))
     json.dump(batches, sys.stdout, separators=(",", ":"), allow_nan=False)
 
 
@@ -160,7 +163,7 @@ def main():
     if sys.argv[1:] == ["shibuya", "streets"]:
         streets()
         return
-    if sys.argv[1:] == ["shibuya", "underground"]:
+    if sys.argv[2:] == ["underground"]:
         underground()
         return
     result = {}

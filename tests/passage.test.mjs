@@ -30,6 +30,29 @@ test("street classes retain original elevations and separate physical layers", (
   assert.throws(() => streetModel({ bus: [Infinity, ...tri.slice(1)] }));
 });
 
+test("underground floors and vertical openings support non-triangular source faces", () => {
+  const quad = [
+    [1, 1, 0],
+    [1, 4, 0],
+    [1, 4, 2],
+    [1, 1, 2],
+  ];
+  const concave = [
+    [0, -2, 0],
+    [2, -2, 0],
+    [2, -2, 2],
+    [1, -2, 1],
+    [0, -2, 2],
+  ];
+  const model = underground([
+    { room: "east", type: "Door", count: 1, faces: [quad] },
+    { room: "west", type: "FloorSurface", count: 1, faces: [concave] },
+  ]);
+  assert.equal(model.children[0].geometry.attributes.position.count, 6);
+  assert.equal(model.children[1].geometry.attributes.position.count, 9);
+  assert.equal(model.children[1].geometry.attributes.position.getY(0), -2);
+});
+
 test("underground export batches by room and type, keeping wall openings separate", () => {
   const row = (type, coords) => ({
     type,

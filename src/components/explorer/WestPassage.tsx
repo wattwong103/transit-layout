@@ -4,20 +4,23 @@ import { useEffect, useRef, useState } from "react";
 import {
   passageParts,
   westSource,
-  concourseParts,
-  concourseSource,
+  undergroundViews,
   type WestMode,
 } from "@/lib/west";
 import { mountWest } from "./westScene";
+import type { Area } from "@/lib/shibuya";
+import districts from "@/data/districts.json";
 import type { CityStatus } from "./shibuyaScene";
 
 export default function WestPassage({
+  area,
   underground,
   other,
   panelOpen,
   closePanel,
   back,
 }: {
+  area: Area;
   underground: boolean;
   other: () => void;
   panelOpen: boolean;
@@ -31,9 +34,14 @@ export default function WestPassage({
   const [status, setStatus] = useState<CityStatus>("loading");
   const [mapFailed, setMapFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const parts = underground ? concourseParts : passageParts;
+  const parts = underground ? undergroundViews[area] : passageParts;
+  const district = districts[area];
   const title = underground ? "Underground" : "West passage";
-  const source = underground ? concourseSource : westSource;
+  const source = underground
+    ? "https://www.geospatial.jp/ckan/dataset/plateau-" +
+      district.source +
+      "-2023"
+    : westSource;
   const part = parts.find((p) => p.id === room);
   function focus(id: string | null) {
     setMode("inside");
@@ -50,6 +58,7 @@ export default function WestPassage({
         () => setMapFailed(true),
         focus,
         underground,
+        area,
       );
     } catch {
       setStatus("error");
@@ -58,7 +67,7 @@ export default function WestPassage({
       view.current?.dispose();
       view.current = undefined;
     };
-  }, [attempt, underground]);
+  }, [attempt, underground, area]);
   useEffect(() => {
     view.current?.show(mode, room);
   }, [mode, room, attempt]);
@@ -80,12 +89,20 @@ export default function WestPassage({
       >
         <div className="sidebar-intro">
           <span className="eyebrow">
-            SHIBUYA　 /　 {underground ? "地下街" : "西口地下歩道"}
+            {district.name.toUpperCase()}　 /　{" "}
+            {underground ? "地下街" : "西口地下歩道"}
           </span>
           <h1>{title}</h1>
           <p>
             {underground
-              ? "Explore the B1–B3 model. Select a view to inspect the halls, openings and stairs."
+              ? {
+                  shibuya:
+                    "Explore the B1–B3 model. Select a view to inspect the halls, openings and stairs.",
+                  tokyo:
+                    "Explore the Yaesu-side B1 passages east of Tokyo Station. Coverage is limited to the modeled halls and branches.",
+                  shinjuku:
+                    "Explore the underground passages north of Shinjuku Station. The model covers part of the surrounding district.",
+                }[area]
               : "Explore the underground walkway near the west exit. Select a numbered section to inspect its shape."}
           </p>
         </div>
@@ -109,12 +126,14 @@ export default function WestPassage({
             <span className="row-arrow">↗</span>
           </button>
         ))}
-        <button className="west-link" onClick={other}>
-          {underground ? "West passage" : "Underground"}{" "}
-          <span>3D cutaway →</span>
-        </button>
+        {area === "shibuya" && (
+          <button className="west-link" onClick={other}>
+            {underground ? "West passage" : "Underground"}{" "}
+            <span>3D cutaway →</span>
+          </button>
+        )}
         <button className="diagram-link" onClick={back}>
-          ← Back to Shibuya
+          ← Back to {district.name}
         </button>
         <p className="data-note">
           {underground

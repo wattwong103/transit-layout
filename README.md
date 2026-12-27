@@ -33,6 +33,12 @@ The 13 street layers use Shibuya PLATEAU 2023 LoD3 roads and street furniture. T
 
 Choose **Underground** or open `#underground` to inspect the B1–B3 concourse model. The five camera positions describe parts of the model. **Floors** shows all floor surfaces in plan. **Locate** puts that plan over GSI. Rust indicates modeled doors and teal indicates fixtures. Colors are illustrative. The model is adapted from the Tokyo Metropolitan Government / PLATEAU 2023 Shibuya underground building, tile 53393596. It retains the source EPSG:6697 heights. These differ from both the west passage's ellipsoidal heights and the diagram floors. There is no assumed connection to the routing graph.
 
+## Tokyo and Shinjuku underground
+
+Open **Underground** from the selected district or use `#tokyo-underground` for Tokyo's Yaesu-side B1 passages and `#shinjuku-underground` for the network north of Shinjuku Station. Each cutaway has five viewpoints. **Locate** shows the north-up floor projection on GSI tiles. Viewpoint names describe areas of the model. These partial PLATEAU 2023 models cannot confirm access to train platforms, coach terminals or individual doors.
+
+The importer reads Tokyo tile 53394611 from the Chiyoda dataset and Shinjuku tile 53394536 from Shinjuku. Each model groups the LoD4 surfaces by feature type across the building. This includes Shinjuku's surfaces stored separately from room solids.
+
 ## Shibuya west passage
 
 Choose **West passage** or open `#west-passage`. Inspect the stairs, corridor, incline and landing in **Cutaway**, switch to **Shell** or use **Locate** to see the floor projection on GSI. Adapted from [MLIT PLATEAU UC24-13-02 / JR East Consultants](https://www.geospatial.jp/ckan/dataset/plateau-uc24-13/resource/8e5c37d1-4749-416d-988a-4d15f0fb926c). The LoD4 geometry reflects December 2024. Colors and section names are interpretive. It provides no verified entry points for routing.
@@ -87,7 +93,7 @@ Blender's reversible **Paint separation** modifiers raise crossing paint by 75 m
 
 The second command creates a separate editable LoD4 model with one collection per feature type. Floors and fixtures are visible on opening. Enable the wall, ceiling and shell collections in the Outliner to inspect the enclosure.
 
-The third command opens the larger underground network as 12 meshes grouped by source room and feature type. It uses only the interior surfaces, with doors and windows extracted separately from walls.
+The third command opens the larger underground network as 12 meshes grouped by source room and feature type. It uses only the interior surfaces, with doors and windows extracted separately from walls. To edit Tokyo or Shinjuku passages, substitute `tokyo-underground` or `shinjuku-underground` for `underground` and choose a new filename.
 
 Use `tokyo` or `shinjuku` for the other districts. The scene separates PLATEAU buildings, paths, platforms and facility markers. Blender uses X east, Y north and Z up. Hide the building collection to inspect underground layers. For a web override, export just the building meshes as GLB with custom properties, original `key` IDs and Y-up conversion. Set `SHIBUYA_GLB`, `TOKYO_GLB` or `SHINJUKU_GLB` to the export path when building. Pages regenerates models from source unless an override is supplied.
 
