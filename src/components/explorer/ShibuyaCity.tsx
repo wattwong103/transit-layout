@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import districts from "@/data/districts.json";
 import { explorerData } from "@/data/explorer";
 import { terminalGroup } from "@/lib/boarding";
+import { readTrip, resolveStop, tripHash } from "@/lib/trip";
 import {
   districtStreets,
   streetViewFor,
@@ -36,6 +37,7 @@ import { Guides, Trip, secondary, withGuide } from "./TransferGuide";
 import type { ExplorerExit } from "@/types/explorer";
 
 type Props = {
+  initialHash: string;
   openWest: () => void;
   openUnderground: () => void;
   origin: Endpoint | null;
@@ -52,6 +54,7 @@ type Props = {
 };
 
 export default function ShibuyaCity({
+  initialHash,
   openWest,
   openUnderground,
   area,
@@ -75,7 +78,12 @@ export default function ShibuyaCity({
   const [roads, setRoads] = useState<CityStatus>("loading");
   const [streetView, setStreetView] = useState<StreetView | null>(null);
   const [map, setMap] = useState<CityStatus>("loading");
-  const [mode, setMode] = useState<CityMode>(origin ? "transfer" : "3d");
+  const [shared] = useState(() => readTrip(initialHash));
+  const pending = useRef(shared);
+  const [invalidLink, setInvalidLink] = useState(!!initialHash && !shared);
+  const [mode, setMode] = useState<CityMode>(
+    origin || initialHash ? "transfer" : "3d",
+  );
   const [place, setPlace] = useState<Landmark | null>(initialPlace);
   const [opacity, setOpacity] = useState(100);
   const [labels, setLabels] = useState(true);
@@ -86,7 +94,7 @@ export default function ShibuyaCity({
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState<number | null>(null);
   const [connectedOnly, setConnectedOnly] = useState(false);
-  const [avoidStairs, setAvoidStairs] = useState(false);
+  const [avoidStairs, setAvoidStairs] = useState(shared?.avoidStairs ?? false);
   const from = approach(area, origin);
   const to = approach(area, arrival);
   const bayView = streetViewFor(area, to);
@@ -98,6 +106,21 @@ export default function ShibuyaCity({
   }
   const link = place && stationLink(explorerData, place);
   const street = mode === "3d" || mode === "top";
+  const permalink =
+    arrival && to ? tripHash(arrival, origin, avoidStairs) : null;
+  const lastLink = useRef(initialHash);
+  useEffect(() => {
+    if (invalidLink) return;
+    if (
+      permalink ||
+      (lastLink.current &&
+        lastLink.current === window.location.hash &&
+        !pending.current)
+    ) {
+      window.history.replaceState(null, "", permalink ?? "#" + area);
+      lastLink.current = permalink ?? "";
+    }
+  }, [area, permalink, invalidLink, street]);
   const stopList = useMemo(() => net?.stops.map(withGuide) ?? [], [net]);
   const bays = useMemo(
     () => terminalGroup(stopList, origin || street ? null : to),
@@ -180,19 +203,41 @@ export default function ShibuyaCity({
   useEffect(() => {
     const controller = new AbortController();
     setFailed(false);
-    fetch(dataUrl, { signal: controller.signal })
-      .then((r) => {
-        if (!r.ok) throw Error("Missing transfer data");
-        return r.json();
-      })
-      .then((data) => {
-        if (!controller.signal.aborted) setNet(data);
+    async function load(url: string): Promise<Network> {
+      const r = await fetch(url, { signal: controller.signal });
+      if (!r.ok) throw Error("Missing transfer data");
+      return r.json();
+    }
+    const trip = pending.current;
+    const remote =
+      trip?.from && trip.from.area !== area ? trip.from.area : null;
+    Promise.all([
+      load(dataUrl),
+      remote ? load(base + remote + "-mobility.json") : null,
+    ])
+      .then(([data, other]) => {
+        if (controller.signal.aborted) return;
+        setNet(data);
+        if (trip && pending.current === trip) {
+          pending.current = null;
+          const stops = data.stops.map(withGuide);
+          const end = resolveStop(trip.to, stops);
+          const start = trip.from
+            ? resolveStop(trip.from, other?.stops.map(withGuide) ?? stops)
+            : null;
+          if (!end || (trip.from && !start)) {
+            setInvalidLink(true);
+            return;
+          }
+          setOrigin(start);
+          setArrival(end);
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [attempt, dataUrl]);
+  }, [attempt, dataUrl, area, setOrigin, setArrival]);
   useEffect(() => {
     setModel("loading");
     setRoads("loading");
@@ -276,6 +321,8 @@ export default function ShibuyaCity({
   }, [markers, street, labels, model, attempt, section, streetView, roads]);
 
   function clear() {
+    pending.current = null;
+    setInvalidLink(false);
     setStreetView(null);
     setFrom(null);
     setTo(null);
@@ -286,6 +333,8 @@ export default function ShibuyaCity({
     closePanel();
     if (next === "transfer" || next === "map") setStreetView(null);
     if (next === "3d" || next === "top") {
+      pending.current = null;
+      setInvalidLink(false);
       if (streetView) {
         setMode(next);
         return;
@@ -319,6 +368,7 @@ export default function ShibuyaCity({
     if (!street) setMode("3d");
   }
   function select(stop: Stop) {
+    setInvalidLink(false);
     if (stop.id === from?.id) return;
     if (origin) setLevel(null);
     setTo(stop);
@@ -666,6 +716,20 @@ export default function ShibuyaCity({
             <button onClick={() => retry((v) => v + 1)}>Retry</button>
           </div>
         )}
+        {invalidLink && (
+          <div className="city-message" role="alert">
+            This link is invalid or a stop has changed. Search for the current
+            stop.
+            <button
+              onClick={() => {
+                clear();
+                openPanel();
+              }}
+            >
+              Search
+            </button>
+          </div>
+        )}
         <div className="city-controls">
           {place && (
             <div className="city-detail">
@@ -770,6 +834,7 @@ export default function ShibuyaCity({
             (origin || to ? (
               <Trip
                 key={to?.id}
+                permalink={permalink}
                 suggestions={suggestions}
                 startAt={(s) => {
                   setLevel(null);

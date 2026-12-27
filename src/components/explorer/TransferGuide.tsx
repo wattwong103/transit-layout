@@ -15,7 +15,7 @@ import {
   type WalkSection,
   type ExitOption,
 } from "@/lib/mobility";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 const airport = "https://www.tokyubus.co.jp/airport/de-shibuyamark.html";
 const basta = "https://www.jrbuskanto.co.jp/jwp/bus_stop/shinjuku_basta";
@@ -196,7 +196,26 @@ function TerminalAccess({
     </details>
   );
 }
+function CopyLink({ hash }: { hash: string }) {
+  const [feedback, setFeedback] = useState("");
+  async function copy() {
+    const url = new URL(hash, window.location.href);
+    url.search = "";
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setFeedback("Copied");
+    } catch {
+      setFeedback("Copy the address bar");
+    }
+  }
+  return (
+    <button onClick={copy} aria-live="polite">
+      {feedback || "Copy link"}
+    </button>
+  );
+}
 export function Trip({
+  permalink,
   suggestions,
   startAt,
   streetDetail,
@@ -214,6 +233,7 @@ export function Trip({
   choose,
   diagram,
 }: {
+  permalink: string | null;
   suggestions?: ExitOption[];
   startAt: (exit: Stop) => void;
   remote?: string;
@@ -427,6 +447,7 @@ export function Trip({
         {walk && (
           <button onClick={() => inspect(walk.sections[0])}>Trace walk</button>
         )}
+        {permalink && <CopyLink key={permalink} hash={permalink} />}
         {(!from || pair) && (
           <>
             <Link url={directions(s, from, "walking")}>Walk</Link>

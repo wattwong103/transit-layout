@@ -347,6 +347,63 @@ test("terminal layouts keep each signed departure floor separate and skip unrela
   assert.deepEqual(filterStops([a, b], "coach", "Yaechika", -2), [b]);
 });
 
+import { tripHash, readTrip, resolveStop } from "../src/lib/trip";
+test("transfer links restore current graph records and the stair option without sharing geometry", () => {
+  const from = {
+    area: "shibuya" as const,
+    stop: { ...stop(0), id: "node/112", ref: "A8" },
+  };
+  const to = {
+    area: "shibuya" as const,
+    stop: { ...stop(1, "bus"), id: "node/224", ref: "5" },
+  };
+  const link = tripHash(to, from, true);
+  const trip = readTrip(link)!;
+  assert.equal(trip.avoidStairs, true);
+  assert.equal(trip.from?.area, "shibuya");
+  assert.equal(link.includes("139."), false);
+  assert.deepEqual(
+    resolveStop(trip.to, [{ ...to.stop, access: [313] }])?.stop.access,
+    [313],
+  );
+  assert.equal(resolveStop(trip.to, [{ ...to.stop, ref: "7" }]), null);
+  assert.equal(resolveStop(trip.to, [{ ...to.stop, kind: "exit" }]), null);
+  assert.equal(resolveStop(trip.to, []), null);
+});
+test("single place and interstation links preserve district, relation IDs and paired signed references", () => {
+  const to = {
+    area: "tokyo" as const,
+    stop: { ...stop(1, "platform"), id: "relation/81", ref: "京葉1;京葉2" },
+  };
+  const origin = {
+    area: "shibuya" as const,
+    stop: { ...stop(0), id: "way/222", ref: "" },
+  };
+  const place = readTrip(tripHash(to, null, false))!;
+  assert.equal(place.from, null);
+  assert.deepEqual(resolveStop(place.to, [to.stop]), to);
+  const transfer = readTrip(tripHash(to, origin, false))!;
+  assert.equal(transfer.to.area, "tokyo");
+  assert.deepEqual(resolveStop(transfer.from!, [origin.stop]), origin);
+});
+test("trip parsing rejects unknown districts, malformed endpoints and unsupported options", () => {
+  const to = {
+    area: "tokyo" as const,
+    stop: { ...stop(1, "bus"), id: "node/33" },
+  };
+  const link = tripHash(to, null, false);
+  for (const hash of [
+    "#plan",
+    "#tokyo",
+    "#trip?",
+    link.replace("tokyo", "constructor"),
+    link.replace("node", "../../"),
+    link + "&from=bad",
+    link + "&stairs=maybe",
+    tripHash(to, to, false),
+  ])
+    assert.equal(readTrip(hash), null);
+});
 test("one district cannot use another district's graph indices", () => {
   assert.equal(approach("tokyo", { area: "shibuya", stop: stop(1) }), null);
   assert.equal(

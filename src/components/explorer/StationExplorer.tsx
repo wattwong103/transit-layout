@@ -6,6 +6,7 @@ import { explorerData as data } from "@/data/explorer";
 import { getSelection } from "@/lib/explorer";
 import districts from "@/data/districts.json";
 import type { Endpoint } from "@/lib/mobility";
+import { readTrip } from "@/lib/trip";
 import { districtLandmarks, type Area, type Landmark } from "@/lib/shibuya";
 import { undergroundHash } from "@/lib/west";
 import type {
@@ -57,6 +58,7 @@ export default function StationExplorer() {
   const [area, setArea] = useState<Area>("shibuya");
   const [origin, setOrigin] = useState<Endpoint | null>(null);
   const [arrival, setArrival] = useState<Endpoint | null>(null);
+  const [initialHash, setInitialHash] = useState("");
   const [view, setView] = useState<View>("city");
   const [cityPlace, setCityPlace] = useState<Landmark | null>(null);
   const [contextMode, setContextMode] = useState<ContextMode>("station");
@@ -72,24 +74,44 @@ export default function StationExplorer() {
   const [panelOpen, setPanelOpen] = useState(false);
   const districtView = view === "3d" && contextMode === "buildings";
   useEffect(() => {
-    const hash = window.location.hash;
-    if (hash === "#tokyo" || hash === "#shinjuku")
-      setArea(hash.slice(1) as Area);
-    if (hash === "#station") setView("3d");
-    if (hash === "#west-passage") setView("west");
-    for (const id of Object.keys(districts) as Area[])
-      if (hash === undergroundHash(id)) {
-        setArea(id);
-        setView("underground");
+    function openHash() {
+      const hash = window.location.hash;
+      const trip = readTrip(hash);
+      setInitialHash(hash.startsWith("#trip?") ? hash : "");
+      setArea(
+        trip?.to.area ??
+          (hash === "#tokyo" || hash === "#shinjuku"
+            ? (hash.slice(1) as Area)
+            : "shibuya"),
+      );
+      setView("city");
+      setCityPlace(null);
+      setOrigin(null);
+      setArrival(null);
+      setSelectedId(null);
+      setActiveLevel("all");
+      setContextMode("station");
+      setPanelOpen(false);
+      setResetKey((v) => v + 1);
+      if (hash === "#station") setView("3d");
+      if (hash === "#west-passage") setView("west");
+      for (const id of Object.keys(districts) as Area[])
+        if (hash === undergroundHash(id)) {
+          setArea(id);
+          setView("underground");
+        }
+      if (hash === "#plan") {
+        setView("2d");
+        setActiveLevel("B2");
       }
-    if (hash === "#plan") {
-      setView("2d");
-      setActiveLevel("B2");
+      if (hash === "#diagram") {
+        setView("3d");
+        setContextMode("buildings");
+      }
     }
-    if (hash === "#diagram") {
-      setView("3d");
-      setContextMode("buildings");
-    }
+    openHash();
+    window.addEventListener("hashchange", openHash);
+    return () => window.removeEventListener("hashchange", openHash);
   }, []);
   const selection = getSelection(data, selectedId);
   const level = data.levels.find((item) => item.id === activeLevel);
@@ -142,6 +164,7 @@ export default function StationExplorer() {
     } else if (mode === "station" && selection.building) setSelectedId(null);
   }
   function navigate(next: View) {
+    setInitialHash("");
     setOrigin(null);
     setArrival(null);
     const target =
@@ -283,6 +306,7 @@ export default function StationExplorer() {
           value={area}
           onChange={(e) => {
             const id = e.target.value as Area;
+            setInitialHash("");
             setArrival(null);
             setCityPlace(null);
             setPanelOpen(false);
@@ -321,12 +345,14 @@ export default function StationExplorer() {
           openUnderground={() => navigate("underground")}
           key={area + resetKey}
           area={area}
+          initialHash={initialHash}
           origin={origin}
           arrival={arrival}
           setOrigin={setOrigin}
           setArrival={setArrival}
           reverse={() => {
             if (!origin || !arrival) return;
+            setInitialHash("");
             setOrigin(arrival);
             setArrival(origin);
             setArea(origin.area);
