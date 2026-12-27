@@ -11,6 +11,16 @@
 
 Use operator maps and local signs for current boarding assignments, restricted areas and accessible routes. Coverage includes nearby stops and duplicate or legacy map records. The public map can be incomplete or outdated. There are no live departures or closure feeds.
 
+### Boarding guides
+
+Try **Bay 5** for an exact bay match. **Shimbashi** or **新橋** finds east bays 51, 58 and 59 with their different via points. Selected destinations for 27 Shibuya stops were checked in December 2026 against [Tokyu](https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240084), [Keio](https://transfer.navitime.biz/bus-navi/pc/diagram/BusAboardMap?stCode=00018469) and [Toei](https://www.kotsu.metro.tokyo.jp/bus/noriba/shibuya.html). These hints depend on both the OSM ID and the matching stop number. At Tokyo Station check the terminal on the ticket first. The [JR terminal at Yaesu South](https://www.jrbuskanto.co.jp/jwp/bus_stop/tokyo) and [underground A and B](https://bt-tokyoyaesu.com/floormap/) have separate boarding areas.
+
+## Shibuya west passage
+
+Choose **West passage** or open `#west-passage`. Inspect the stairs, corridor, incline and landing in **Cutaway**, switch to **Shell** or use **Locate** to see the floor projection on GSI. Adapted from [MLIT PLATEAU UC24-13-02 / JR East Consultants](https://www.geospatial.jp/ckan/dataset/plateau-uc24-13/resource/8e5c37d1-4749-416d-988a-4d15f0fb926c). The LoD4 geometry reflects December 2024. Colors and section names are interpretive. It provides no verified entry points for routing.
+
+Prebuild verifies the source ZIP against the archive hash in the spatial audit, decodes the 40 finest tiles and checks the transformed bounds. Set `SHIBUYA_WEST_ZIP` to a local copy to rebuild from the same archive. The passage retains ellipsoidal heights, separate from the diagram floors and display levels used in Transfers.
+
 ## Shibuya station diagram
 
 **Station** (`#station`) and **2D plan** (`#plan`) share selection IDs, floors and openings. The B2 concourse includes illustrative gates, columns, signs and tactile paving. The diagram has 20 selected exits with links to places. Solid lines denote direct connections. Dashed lines point toward destinations.
@@ -35,7 +45,7 @@ Open [the production preview](http://127.0.0.1:3101/transit-layout/). For hot re
 ## Source data and display limits
 
 - Adapted from Tokyo Metropolitan Government / Project PLATEAU 2023 CityGML for [Shibuya](https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2023), [Chiyoda](https://www.geospatial.jp/ckan/dataset/plateau-13101-chiyoda-ku-2023) and [Shinjuku](https://www.geospatial.jp/ckan/dataset/plateau-13104-shinjuku-ku-2023). See [PLATEAU use terms](https://www.mlit.go.jp/plateau/site-policy/). The build requests compressed byte ranges from the archives, checks each extracted file against its SHA-256 digest and triangulates building surfaces. The three samples contain 489, 175 and 436 buildings. Footprint bounding-box centers must lie within 320 m east or west and 270 m north or south of each origin. Building bases are flattened, with source elevations kept in `z0`. Colors, shadows and street widths are illustrative.
-- [GSI pale map tiles / 地理院タイル](https://maps.gsi.go.jp/development/ichiran.html) load live at zoom 17. A tile outage leaves the geometry usable. Coordinates use Web Mercator relative to each origin, scaled by the cosine of its latitude. The web model uses X east, Y up and Z south.
+- [GSI pale map tiles / 地理院タイル](https://maps.gsi.go.jp/development/ichiran.html) load live at zoom 17 in the districts and 18 in the passage locator. A tile outage leaves the geometry usable. Coordinates use Web Mercator relative to each origin, scaled by the cosine of its latitude. The web model uses X east, Y up and Z south.
 - Map features © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The separate derived databases are available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) from the transfer panel or the site's `{district}-mobility.json` files. Each includes the source date, origin and OSM IDs for point records. Fresh builds query Overpass around each station. For an existing checkout, set `REFRESH_OSM=1` to fetch again or set `TRANSIT_OSM_DIR` to a directory containing the three raw Overpass responses named `{district}-osm.json`.
 - Transfer geometry uses OSM level tags with a display separation of 12 m. Unknown levels may appear at zero. Signs can differ from these indices. The local preview follows shared path nodes, splits gate approaches, excludes marked private or closed passages and respects mapped one-way stairs. Vertical changes add a 4 m per-level routing cost, excluded from the displayed horizontal distance. For unconnected surface stops, the nearest eligible path within 12 m may be used. A gap can contain an obstacle. Platform approaches require a path node inside a footprint at a matching mapped level. No walk is drawn between districts.
 - Operator context includes [Tokyu bay assignments](https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240084), [Haneda](https://www.tokyubus.co.jp/airport/de-shibuyamark.html), [Kusatsu](https://www.tokyubus.co.jp/highway/omnibus/high-shibuyakusatsu.html), [Mark City access](https://www.tokyubus.co.jp/airport/terminal/pdf/smc_guide_jp.pdf), [Toei Shibuya](https://www.kotsu.metro.tokyo.jp/bus/noriba/shibuya.html), [Tokyo Yaesu](https://bt-tokyoyaesu.com/howtoride/) and [Busta Shinjuku](https://www.jrbuskanto.co.jp/jwp/bus_stop/shinjuku_basta). Mark City bays share a terminal pin.
@@ -46,7 +56,10 @@ After building, run the following command from the repository. Choose a new outp
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender-atlas.py -- shibuya ~/work/shibuya-study.blend
+blender --background --factory-startup --python-exit-code 1 --python scripts/blender-atlas.py -- west ~/work/shibuya-west.blend
 ```
+
+The second command creates a separate editable LoD4 model with one collection per feature type. Floors and fixtures are visible on opening. Enable the wall, ceiling and shell collections in the Outliner to inspect the enclosure.
 
 Use `tokyo` or `shinjuku` for the other districts. The scene separates PLATEAU buildings, paths, platforms and facility markers. Blender uses X east, Y north and Z up. Hide the building collection to inspect underground layers. For a web override, export just the building meshes as GLB with custom properties, original `key` IDs and Y-up conversion. Set `SHIBUYA_GLB`, `TOKYO_GLB` or `SHINJUKU_GLB` to the export path when building. Pages regenerates models from source unless an override is supplied.
 

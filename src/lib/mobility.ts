@@ -52,6 +52,8 @@ export type Stop = {
   ref: string;
   operator?: string;
   routes?: string;
+  destination?: string;
+  keywords?: string;
   note?: string;
   guide?: string;
   x: number;
@@ -81,26 +83,34 @@ export function filterStops(
   level: number | null,
 ) {
   const search = query.normalize("NFKC").trim().toLowerCase();
-  return stops.filter(
-    (s) =>
-      (kind === "all" || s.kind === kind) &&
-      (level === null || s.levels.includes(level)) &&
-      [
-        s.ref,
-        s.name,
-        s.ja,
-        s.operator,
-        s.routes,
-        s.note,
-        kinds[s.kind],
-        s.signed,
-        title(s),
-      ]
-        .join(" ")
-        .normalize("NFKC")
-        .toLowerCase()
-        .includes(search),
-  );
+  const bay = /^bay\s+([a-z]?\d+)$/.exec(search)?.[1];
+  const terms = search.split(/\s+/);
+  return stops.filter((s) => {
+    if (kind !== "all" && s.kind !== kind) return false;
+    if (level !== null && !s.levels.includes(level)) return false;
+    if (bay)
+      return (
+        (s.kind === "bus" || s.kind === "coach") &&
+        s.ref.normalize("NFKC").toLowerCase().split(";").includes(bay)
+      );
+    const label = [
+      s.ref,
+      s.destination,
+      s.keywords,
+      s.name,
+      s.ja,
+      s.operator,
+      s.routes,
+      s.note,
+      kinds[s.kind],
+      s.signed,
+      title(s),
+    ]
+      .join(" ")
+      .normalize("NFKC")
+      .toLowerCase();
+    return terms.every((term) => label.includes(term));
+  });
 }
 export function title(s: Stop) {
   const prefix =

@@ -1,0 +1,167 @@
+import type { Stop } from "./mobility";
+
+export const tokyu =
+  "https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240084";
+export const keio =
+  "https://transfer.navitime.biz/bus-navi/pc/diagram/BusAboardMap?stCode=00018469";
+const toei = "https://www.kotsu.metro.tokyo.jp/bus/noriba/shibuya.html";
+const yaesu = "https://bt-tokyoyaesu.com/floormap/";
+const jr = "https://www.jrbuskanto.co.jp/jwp/bus_stop/tokyo";
+
+// Selected destinations in operator guides, checked December 2026. Require
+// the OSM stop ID and bay number together to guard against renumbering.
+type Boarding = [
+  bay: string,
+  side: string,
+  guide: string,
+  destinations: string,
+  japanese: string,
+];
+const shibuya: Record<string, Boarding> = {
+  "node/3157120118": ["0", "West", keio, "Asagaya", "阿佐ヶ谷"],
+  "node/10648289049": ["1", "West", keio, "Shinjuku West", "新宿駅西口"],
+  "node/2855021443": ["2", "West", keio, "Sasazuka / Ohara", "笹塚 大原"],
+  "node/2850364794": ["4", "West", tokyu, "Seijogakuen-mae", "成城学園前"],
+  "node/2676511815": [
+    "5",
+    "West",
+    tokyu,
+    "Sangenjaya / Yoga / Soshigaya",
+    "三軒茶屋 用賀 祖師ヶ谷大蔵",
+  ],
+  "node/2676653653": ["6", "West", tokyu, "Daikanyama loop", "代官山"],
+  "node/2676653659": ["7", "West", tokyu, "Shimouma loop", "下馬"],
+  "node/2676653679": ["8", "West", tokyu, "Tsurumaki", "弦巻"],
+  "node/12538875589": [
+    "22",
+    "West",
+    tokyu,
+    "Toritsu-daigaku / Den-en-chofu",
+    "都立大学 田園調布",
+  ],
+  "node/2766661959": ["23", "West", tokyu, "Seta / Todoroki", "瀬田 等々力"],
+  "node/12538875591": [
+    "25",
+    "West",
+    keio,
+    "Nakano via Hatagaya",
+    "中野 幡ヶ谷",
+  ],
+  "node/12538875592": [
+    "26",
+    "West",
+    keio,
+    "Nakano via Nakano-sakaue",
+    "中野 中野坂上",
+  ],
+  "node/2539625510": [
+    "30",
+    "Hachiko",
+    tokyu,
+    "Ebisu / Daikanyama",
+    "恵比寿 代官山",
+  ],
+  "node/1014528914": ["31", "West", tokyu, "Mishuku / Nozawa", "三宿 野沢"],
+  "node/2676653649": [
+    "32",
+    "West",
+    tokyu,
+    "Wakabayashi / Awashima",
+    "若林 淡島",
+  ],
+  "node/2869832746": [
+    "33",
+    "West",
+    tokyu,
+    "Naka-meguro / Osaki / Oimachi",
+    "中目黒 大崎 大井町",
+  ],
+  "node/2676653644": [
+    "41",
+    "West",
+    tokyu,
+    "Takatsu / Setagaya Civic Hall",
+    "高津 世田谷区民会館",
+  ],
+  "node/1681663773": [
+    "51",
+    "East",
+    toei,
+    "Shimbashi via Ark Hills / Roppongi Hills",
+    "新橋 六本木ヒルズ アークヒルズ",
+  ],
+  "node/3155292286": ["52", "East", tokyu, "Senzoku / Shimizu", "洗足 清水"],
+  "node/2574081226": ["53", "East", tokyu, "Gotanda / Shimizu", "五反田 清水"],
+  "node/2710121306": [
+    "54",
+    "East",
+    toei,
+    "Red Cross Medical Center",
+    "日赤医療センター",
+  ],
+  "node/2674504693": ["56", "East", toei, "Tamachi", "田町"],
+  "node/1681663646": [
+    "58",
+    "East",
+    toei,
+    "Shimbashi via Akabanebashi",
+    "新橋 赤羽橋",
+  ],
+  "node/3558103144": [
+    "59",
+    "East",
+    toei,
+    "Shimbashi via Kamiyacho",
+    "新橋 神谷町",
+  ],
+  "node/2232061781": [
+    "71",
+    "East",
+    toei,
+    "Ikebukuro Sunshine City",
+    "池袋サンシャインシティ",
+  ],
+  "node/2232061780": [
+    "72",
+    "East",
+    toei,
+    "Waseda University",
+    "早大正門 早稲田",
+  ],
+  "node/2643741060": [
+    "85",
+    "West",
+    tokyu,
+    "Shibuya Ward Office / Yoyogi",
+    "渋谷区役所 代々木",
+  ],
+};
+export function boardingGuide(stop: Stop): Stop {
+  if (stop.kind === "coach") {
+    if (stop.ja === "東京駅八重洲口" && /^[1-9]$/.test(stop.ref))
+      return { ...stop, note: "JR coaches · Yaesu South Gate", guide: jr };
+    const terminal = /^バスターミナル東京八重洲 地下([AB])$/.exec(stop.ja)?.[1];
+    if (terminal && stop.ref.startsWith(terminal))
+      return {
+        ...stop,
+        note: `Underground ${terminal} · Check the board in Terminal ${terminal}`,
+        guide: yaesu,
+      };
+  }
+  if (stop.kind !== "bus") return stop;
+  const bay = shibuya[stop.id];
+  if (!bay || bay[0] !== stop.ref) {
+    if (stop.ja === "渋谷駅" && !stop.routes)
+      return { ...stop, note: "Boarding unconfirmed · Check signs" };
+    return stop;
+  }
+  const [, side, guide, destination, keywords] = bay;
+  return {
+    ...stop,
+    guide,
+    keywords,
+    destination,
+    note: side + " · Confirm departure",
+    routes: stop.ref === "33" ? "渋41 / 渋42" : stop.routes,
+  };
+}

@@ -1390,6 +1390,68 @@ button {
 }
 
 /* Station switcher and geographic transfer browser */
+.west-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  width: 100%;
+  color: var(--teal);
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid #bacfc7;
+  background: #f5fbf9;
+  border-radius: 6px;
+  margin: -12px 0 20px;
+}
+.west-link span {
+  font-size: 11px;
+}
+.mobile-west {
+  display: none;
+}
+.passage .city-viewport {
+  inset: 64px 0 140px;
+}
+.passage-number {
+  display: grid;
+  place-items: center;
+  font-weight: bold;
+  font-size: 13px;
+  color: white;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 2px solid white;
+  box-shadow: 0 2px 5px #223a3840;
+}
+.passage-number[hidden] {
+  display: none;
+}
+.passage-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.passage-pin:is(:hover, :focus-visible) {
+  box-shadow: 0 0 0 4px #11645c33;
+}
+.passage .sidebar-intro p {
+  color: #58534f;
+}
+@media (max-width: 700px) {
+  .mobile-west {
+    display: flex;
+    margin: 0;
+    white-space: nowrap;
+    justify-content: center;
+    box-shadow: 0 2px 6px #48342317;
+  }
+  .passage .city-viewport {
+    inset: 60px 0 121px;
+  }
+}
 .area-switch,
 .transit-filters select,
 .search-directory input {

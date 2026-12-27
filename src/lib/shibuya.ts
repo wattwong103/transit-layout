@@ -87,21 +87,25 @@ export function stationLink(data: ExplorerDataset, place: Landmark) {
 }
 
 // Match the local, latitude-scaled Web Mercator frame of the GLB. +X east, +Z south.
-export function districtTiles(area: Area = "shibuya") {
+export function districtTiles(
+  area: Area = "shibuya",
+  zoom: 17 | 18 = 17,
+  center = { x: 0, z: 0 },
+) {
   const latitude = (districts[area].lat * Math.PI) / 180;
   const longitude = districts[area].lon;
-  const n = 2 ** 17;
+  const n = 2 ** zoom;
   const tx = ((longitude + 180) / 360) * n;
   const ty = ((1 - Math.asinh(Math.tan(latitude)) / Math.PI) / 2) * n;
   const width = (2 * Math.PI * 6378137 * Math.cos(latitude)) / n;
   return Array.from({ length: 16 }, (_, i) => {
-    const x = Math.floor(tx) - 1 + (i % 4),
-      y = Math.floor(ty) - 1 + Math.floor(i / 4);
+    const x = Math.round(tx + center.x / width) - 2 + (i % 4),
+      y = Math.round(ty + center.z / width) - 2 + Math.floor(i / 4);
     return {
       x: (x + 0.5 - tx) * width,
       z: (y + 0.5 - ty) * width,
       width,
-      url: `https://cyberjapandata.gsi.go.jp/xyz/pale/17/${x}/${y}.png`,
+      url: `https://cyberjapandata.gsi.go.jp/xyz/pale/${zoom}/${x}/${y}.png`,
     };
   });
 }
@@ -115,11 +119,12 @@ export function cityLabelPosition(
   h: number,
   width: number,
   placed: Pin[],
+  height = Infinity,
 ): Pin | undefined {
   const cx = Math.max(w / 2 + 4, Math.min(width - w / 2 - 4, x));
-  for (const dy of [0, -10, 10, -22, 22]) {
+  for (const dy of [0, -10, 10, -22, 22, -h - 4, h + 4]) {
     const cy = y + dy;
-    if (cy < h + 4) continue;
+    if (cy < h + 4 || cy > height - 4) continue;
     if (
       placed.every(
         (p) =>

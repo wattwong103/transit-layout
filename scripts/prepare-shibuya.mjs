@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import * as THREE from "three";
-import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
+import { exportGLB } from "./export-glb.mjs";
 
 function validate(bytes, count) {
   const json = JSON.parse(
@@ -85,16 +85,7 @@ async function generate(area) {
     mesh.userData = { key, name, z0, lod };
     scene.add(mesh);
   }
-  // Three's binary exporter only needs the Blob → ArrayBuffer part of FileReader.
-  globalThis.FileReader ??= class {
-    async readAsArrayBuffer(blob) {
-      this.result = await blob.arrayBuffer();
-      this.onloadend();
-    }
-  };
-  return Buffer.from(
-    await new GLTFExporter().parseAsync(scene, { binary: true }),
-  );
+  return exportGLB(scene);
 }
 
 const districts = JSON.parse(await readFile("src/data/districts.json", "utf8"));

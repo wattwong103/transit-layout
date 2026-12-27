@@ -19,11 +19,11 @@ import { networkFrame, type Point } from "../../lib/mobility";
 export type CityMode = "3d" | "top" | "map" | "transfer";
 export type CityStatus = "loading" | "ready" | "error";
 
-function dispose(root: T.Object3D) {
+export function dispose(root: T.Object3D) {
   const materials = new Set<T.Material>();
   const shapes = new Set<T.BufferGeometry>();
   root.traverse((o) => {
-    if (!(o instanceof T.Mesh)) return;
+    if (!(o instanceof T.Mesh || o instanceof T.LineSegments)) return;
     shapes.add(o.geometry);
     for (const m of Array.isArray(o.material) ? o.material : [o.material])
       materials.add(m);

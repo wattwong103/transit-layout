@@ -1,10 +1,9 @@
 import type { Area } from "@/lib/shibuya";
+import { boardingGuide, tokyu as bays, keio } from "@/lib/boarding";
 import { kinds, title, type Stop, type Walk } from "@/lib/mobility";
 import type { ReactNode } from "react";
 
 const airport = "https://www.tokyubus.co.jp/airport/de-shibuyamark.html";
-const bays =
-  "https://transfer.navitime.biz/tokyubus/pc/diagram/BusAboardMap?stCode=00240084";
 const basta = "https://www.jrbuskanto.co.jp/jwp/bus_stop/shinjuku_basta";
 const mark = "https://www.tokyubus.co.jp/airport/terminal/pdf/smc_guide_jp.pdf";
 const kusatsu =
@@ -12,6 +11,7 @@ const kusatsu =
 const guides: Record<Area, string[][]> = {
   shibuya: [
     ["Tokyu bays", bays],
+    ["Keio bays", keio],
     ["JR East", "https://www.jreast.co.jp/estation/stations/808.html"],
     ["Metro", "https://www.tokyometro.jp/station/shibuya/index.html"],
     [
@@ -92,6 +92,7 @@ export function withGuide(s: Stop): Stop {
       ...s,
       name: "Mark City",
       ref: "91;92",
+      keywords: "草津 羽田空港",
       routes: "Bay 91 Kusatsu · Bay 92 Haneda",
       note: "From A5b follow Mark City signs to 5F. Terminal pin only",
       guide: mark,
@@ -101,6 +102,7 @@ export function withGuide(s: Stop): Stop {
     return {
       ...s,
       name: "Shibuya Fukuras · Haneda / Narita",
+      keywords: "羽田空港 成田空港",
       note: "Fukuras · 1F",
       guide: airport,
       signed: "1F",
@@ -110,6 +112,8 @@ export function withGuide(s: Stop): Stop {
     return {
       ...s,
       name: "Hachiko Bus · East Exit",
+      ref: "60",
+      keywords: "恵比寿 代官山",
       routes: "Bay 60 · Ebisu / Daikanyama",
       note: "Approximate stop. Verify bay 60 on the Tokyu map",
       guide: bays,
@@ -122,9 +126,13 @@ export function withGuide(s: Stop): Stop {
       guide: basta,
       signed: "4F",
     };
-  return s;
+  return boardingGuide(s);
 }
 export function secondary(s: Stop) {
+  if (s.destination)
+    return [s.destination, s.routes?.replaceAll(";", " / ")]
+      .filter(Boolean)
+      .join(" · ");
   return (
     [
       title(s) !== s.name ? s.name : null,

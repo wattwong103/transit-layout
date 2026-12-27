@@ -71,6 +71,45 @@ def transfers(network):
         markers.objects.link(marker)
 
 
+def west_passage(root, scene):
+    scene.name = "Shibuya | West passage"
+    scene["source"] = "Adapted from MLIT PLATEAU UC24-13-02 / JR East Consultants, December 2024"
+    scene["frame"] = "Shibuya scaled Mercator, X east, Y north, Z ellipsoidal metres"
+    bpy.ops.import_scene.gltf(filepath=str(root / "public/shibuya-west.glb"))
+    groups = {}
+    keys = set()
+    corners = []
+    for obj in list(scene.objects):
+        kind = obj["type"]
+        keys.add(obj["key"])
+        if kind not in groups:
+            group = groups[kind] = collection(kind)
+            group.hide_viewport = group.hide_render = kind not in (
+                "FloorSurface", "IntBuildingInstallation"
+            )
+        for parent in list(obj.users_collection):
+            parent.objects.unlink(obj)
+        groups[kind].objects.link(obj)
+        if kind == "Room":
+            corners.extend(obj.matrix_world @ mathutils.Vector(p) for p in obj.bound_box)
+    if len(keys) != 342 or len(corners) != 32 or len(groups["FloorSurface"].objects) != 10:
+        raise ValueError("Incomplete passage")
+    bpy.ops.object.select_all(action="DESELECT")
+    low = mathutils.Vector(map(min, zip(*corners)))
+    high = mathutils.Vector(map(max, zip(*corners)))
+    center = (low + high) * .5
+    distance = (high - low).length
+    for area in bpy.context.screen.areas:
+        if area.type == "VIEW_3D":
+            space = area.spaces.active
+            space.shading.color_type = "MATERIAL"
+            view = space.region_3d
+            view.view_location = center
+            view.view_distance = distance
+            view.view_perspective = "ORTHO"
+            view.view_rotation = mathutils.Euler((.68, 0, -.45)).to_quaternion()
+
+
 def main():
     if not bpy.app.background:
         raise RuntimeError("Use a separate Blender background process")
@@ -79,12 +118,16 @@ def main():
     if output.suffix != ".blend" or output.exists():
         raise ValueError("Provide a new .blend path")
     root = Path(__file__).resolve().parents[1]
-    meta = json.loads((root / "src/data/districts.json").read_text())[district]
-    network = json.loads((root / f"public/{district}-mobility.json").read_text())
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    scene.name = meta["name"]
     scene.unit_settings.system = "METRIC"
+    if district == "west":
+        west_passage(root, scene)
+        bpy.ops.wm.save_as_mainfile(filepath=str(output))
+        return
+    meta = json.loads((root / "src/data/districts.json").read_text())[district]
+    network = json.loads((root / f"public/{district}-mobility.json").read_text())
+    scene.name = meta["name"]
     scene["buildings"] = "Tokyo Metropolitan Government / PLATEAU 2023, flat bases"
     scene["mobility"] = network["source"] + " · " + network["date"]
     scene["frame"] = str(network["origin"]) + " scaled Mercator, X east Y north, 12 m per display level"

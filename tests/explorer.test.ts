@@ -1,7 +1,90 @@
 import test from "node:test";
+import { passageParts, showPart } from "../src/lib/west";
+
+test("West cutaway excludes duplicate room volumes and shell and keeps all floor faces", () => {
+  assert.equal(passageParts.length, 4);
+  for (const part of passageParts) {
+    assert.ok(showPart("inside", "FloorSurface", part.id, part.id));
+    assert.ok(!showPart("inside", "Room", part.id, null));
+    assert.ok(!showPart("inside", "WallSurface", null, part.id));
+    assert.ok(showPart("outside", "WallSurface", null, null));
+    assert.ok(showPart("locate", "FloorSurface", part.id, null));
+  }
+  assert.ok(
+    !showPart("inside", "FloorSurface", passageParts[0].id, passageParts[1].id),
+  );
+  assert.ok(
+    showPart("inside", "IntBuildingInstallation", null, passageParts[0].id),
+  );
+  assert.ok(
+    !showPart("inside", "IntBuildingInstallation", null, passageParts[2].id),
+  );
+});
 import assert from "node:assert/strict";
 import { b2Interior } from "../src/data/interior";
 import { approach, floorFocus, networkFrame } from "../src/lib/mobility";
+import { boardingGuide } from "../src/lib/boarding";
+
+test("a destination finds the right Shibuya bay without changing unrelated or renumbered stops", () => {
+  const bay = {
+    ...stop(1, "bus"),
+    id: "node/1681663773",
+    ref: "51",
+    routes: "都01(T01);RH01",
+  };
+  const east = boardingGuide(bay);
+  assert.ok(east.guide?.includes("kotsu.metro"));
+  for (const query of [
+    "Shimbashi",
+    "新橋",
+    "Roppongi",
+    "ＲＨ０１",
+    "east 51",
+  ]) {
+    assert.deepEqual(filterStops([east], "bus", query, null), [east]);
+  }
+  for (const changed of [
+    { ...bay, id: "node/2" },
+    { ...bay, ref: "52" },
+    { ...bay, kind: "exit" as const },
+  ]) {
+    assert.deepEqual(boardingGuide(changed), changed);
+  }
+});
+
+test("exact bay codes are distinct from route numbers and similarly numbered bays", () => {
+  const bay = { ...stop(1, "bus"), ref: "5" };
+  const others = [
+    { ...stop(2, "bus"), ref: "51" },
+    { ...stop(3, "bus"), ref: "6", routes: "渋5" },
+  ];
+  assert.deepEqual(filterStops([bay, ...others], "all", "Bay ５", null), [bay]);
+  assert.deepEqual(
+    filterStops([{ ...bay, ref: "91;92" }], "coach", "bay 92", null),
+    [],
+  );
+  assert.equal(
+    filterStops(
+      [{ ...bay, kind: "coach", ref: "91;92" }],
+      "all",
+      "bay 92",
+      null,
+    ).length,
+    1,
+  );
+});
+
+test("Tokyo underground terminal guides distinguish A and B from JR surface coaches", () => {
+  for (const [ref, ja] of [
+    ["A01", "バスターミナル東京八重洲 地下A"],
+    ["B16", "バスターミナル東京八重洲 地下B"],
+    ["1", "東京駅八重洲口"],
+  ]) {
+    const s = boardingGuide({ ...stop(1, "coach"), ref, ja });
+    assert.ok(s.guide?.includes(ref === "1" ? "jrbuskanto" : "bt-tokyoyaesu"));
+    assert.ok(s.note?.includes(ref === "1" ? "South" : ref[0]));
+  }
+});
 
 test("one district cannot use another district's graph indices", () => {
   assert.equal(approach("tokyo", { area: "shibuya", stop: stop(1) }), null);
@@ -410,6 +493,16 @@ test("GSI pale tiles cover the Blender origin with north on negative Z", () => {
   const north = tiles.find((t) => t.url.endsWith("/17/116399/51622.png"))!;
   assert.ok(Math.abs(east.x - central.x - central.width) < 1e-6);
   assert.ok(Math.abs(central.z - north.z - central.width) < 1e-6);
+});
+
+test("West passage labels separate at phone width on the detailed map", () => {
+  const fine = districtTiles("shibuya", 18);
+  const center = fine.find((t) => t.url.endsWith("/18/232799/103247.png"))!;
+  assert.ok(Math.abs(center.width * 2 - districtTiles()[0].width) < 0.001);
+  const first = cityLabelPosition(90, 210, 30, 30, 360, [])!;
+  const second = cityLabelPosition(73, 210, 30, 30, 360, [first], 480)!;
+  assert.ok(Math.abs(first.y - second.y) >= 34);
+  assert.equal(cityLabelPosition(73, 530, 30, 30, 360, [], 480), undefined);
 });
 
 test("Mark City and Cerulean Tower pins stay distinct at phone width", () => {

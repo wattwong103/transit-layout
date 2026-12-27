@@ -26,6 +26,7 @@ import { Guides, Trip, secondary, withGuide } from "./TransferGuide";
 import type { ExplorerExit } from "@/types/explorer";
 
 type Props = {
+  openWest: () => void;
   origin: Endpoint | null;
   arrival: Endpoint | null;
   setOrigin: (value: Endpoint | null) => void;
@@ -40,6 +41,7 @@ type Props = {
 };
 
 export default function ShibuyaCity({
+  openWest,
   area,
   origin,
   arrival,
@@ -279,6 +281,11 @@ export default function ShibuyaCity({
             >
               Find exits &amp; transfers <span>→</span>
             </button>
+            {area === "shibuya" && (
+              <button className="west-link" onClick={openWest}>
+                West passage <span>3D cutaway →</span>
+              </button>
+            )}
             <h2 className="city-list-title">Landmarks</h2>
             {places[area].map((p, i) => {
               const route = stationLink(explorerData, p);
@@ -339,7 +346,11 @@ export default function ShibuyaCity({
                 id="transfer-search"
                 type="search"
                 value={query}
-                placeholder="Search by name, number or route"
+                placeholder={
+                  area === "shibuya"
+                    ? "Try Shimbashi, Bay 51 or A8"
+                    : "Search by name, number or route"
+                }
                 onChange={(e) => {
                   setQuery(e.target.value);
                   if (!query) setFilter("all");
@@ -351,6 +362,8 @@ export default function ShibuyaCity({
             <p className="data-note">
               Mapped levels can differ from floor signs. Confirm bays, gates and
               access with the operator.{" "}
+              {area === "shibuya" &&
+                "Selected bus destinations from Dec 2026 guides. "}
               <a href={dataUrl} download>
                 OSM data · {net?.date} · ODbL
               </a>
@@ -530,6 +543,11 @@ export default function ShibuyaCity({
                 ×
               </button>
             </div>
+          )}
+          {street && !place && area === "shibuya" && (
+            <button className="west-link mobile-west" onClick={openWest}>
+              West passage <span>3D cutaway →</span>
+            </button>
           )}
           {street && model === "ready" && (
             <div className="city-options">
