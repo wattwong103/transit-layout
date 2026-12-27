@@ -32,6 +32,57 @@ import { b2Interior } from "../src/data/interior";
 import { approach, floorFocus, networkFrame } from "../src/lib/mobility";
 import { boardingGuide } from "../src/lib/boarding";
 import { platformGuide } from "../src/lib/platforms";
+import { streetViews, streetViewFor, streetPins } from "../src/lib/streets";
+test("street pins prioritize the trip and exclude underground-only and distant places", () => {
+  const view = streetViews[0];
+  const bay = {
+    ...stop(1, "bus"),
+    id: "a",
+    ref: "56",
+    x: view.x,
+    z: view.z,
+    levels: [],
+  };
+  const exit = {
+    ...stop(2),
+    id: "b",
+    ref: "B2",
+    x: view.x,
+    z: view.z,
+    levels: [-2, 0],
+  };
+  assert.deepEqual(
+    streetPins(
+      view,
+      [
+        exit,
+        bay,
+        { ...exit, id: "d", levels: [-1] },
+        { ...bay, id: "e", x: 500 },
+        { ...bay, id: "f", ref: "" },
+      ],
+      bay,
+    ),
+    [bay, exit],
+  );
+});
+test("street view links are restricted to the Shibuya east-side survey and matching references", () => {
+  const east = {
+    ...stop(1, "bus"),
+    id: "node/2674504693",
+    ref: "56",
+    x: 42,
+    z: -140,
+  };
+  assert.equal(streetViewFor("shibuya", east)?.id, "east");
+  assert.equal(streetViewFor("shinjuku", east), undefined);
+  assert.equal(streetViewFor("shibuya", { ...east, kind: "exit" }), undefined);
+  assert.equal(
+    streetViewFor("shibuya", { ...east, x: -138, ref: "8" }),
+    undefined,
+  );
+  assert.equal(new Set(streetViews.map((v) => v.id)).size, streetViews.length);
+});
 
 test("platform searches distinguish stations, operators and paired tracks", () => {
   const platform = (id: string, ref: string) =>

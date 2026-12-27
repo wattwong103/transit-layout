@@ -15,6 +15,7 @@ import districts from "../../data/districts.json";
 import type { Network, Stop, Walk } from "../../lib/mobility";
 import { levelHeight, sectionLayer, transferLayer } from "./transferScene";
 import { networkFrame, type Point } from "../../lib/mobility";
+import type { StreetView } from "../../lib/streets";
 
 export type CityMode = "3d" | "top" | "map" | "transfer";
 export type CityStatus = "loading" | "ready" | "error";
@@ -41,6 +42,13 @@ function batchDistrict(source: T.Group, area: Area) {
   const city = new T.Group();
   const anchors = new Map<string, T.Vector3>();
   const batches = new Map<T.Material, T.BufferGeometry[]>();
+  if (area === "shibuya") {
+    for (const building of source.children) {
+      const elevation = building.userData.z0;
+      if (Number.isFinite(elevation) && !building.userData.elevated)
+        building.position.y += elevation;
+    }
+  }
   source.updateMatrixWorld(true);
   for (const building of source.children) {
     const place = districtLandmarks.find(
@@ -90,10 +98,13 @@ export function mountCity(
   onModel: (s: CityStatus) => void,
   onMap: (s: CityStatus) => void,
   onSelect: (place: Landmark) => void,
+  onStreets: (s: CityStatus) => void,
 ) {
   const renderer = new T.WebGLRenderer({ antialias: true, canvas });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.shadowMap.enabled = true;
+  renderer.localClippingEnabled = area === "shibuya";
+  const streetCut = [new T.Plane(new T.Vector3(0, -1, 0), 22)];
   const scene = new T.Scene();
   const background = new T.Scene();
   renderer.setClearColor("#f7f6f2");
@@ -131,6 +142,9 @@ export function mountCity(
     selected: Landmark | null = null,
     opacity = 1;
   let network: T.Group | undefined;
+  let roads: T.Group | undefined;
+  let streetView: StreetView | null = null;
+  let roadFallback = false;
   let section: T.Group | undefined;
   let markers: HTMLElement[] = [];
   let route: Point[] = [];
@@ -144,7 +158,9 @@ export function mountCity(
     for (const label of markers) {
       p.set(
         Number(label.dataset.x),
-        Number(label.dataset.l) * levelHeight + 1,
+        streetView
+          ? Number(label.dataset.streetHeight ?? streetView.y) + 1
+          : Number(label.dataset.l) * levelHeight + 1,
         Number(label.dataset.z),
       ).project(camera);
       const x = ((p.x + 1) * w) / 2,
@@ -191,7 +207,7 @@ export function mountCity(
         : labels;
       for (const label of ordered) {
         const point = model?.anchors.get(label.dataset.landmark!);
-        if (!point || mode === "map" || mode === "transfer") {
+        if (!point || streetView || mode === "map" || mode === "transfer") {
           label.hidden = true;
           continue;
         }
@@ -279,6 +295,8 @@ export function mountCity(
 
   function style() {
     const cutaway = mode === "map" || mode === "transfer";
+    if (roads) roads.visible = !cutaway;
+    if (network) network.visible = !roadFallback || !roads;
     for (const mat of mapMaterials)
       mat.opacity =
         mode === "map"
@@ -288,12 +306,13 @@ export function mountCity(
             : mode === "top"
               ? 0.65
               : 0.32;
-    shadow.visible = mode === "3d" && opacity > 0.95;
+    shadow.visible = mode === "3d" && !streetView && opacity > 0.95;
     if (model) {
       model.city.visible = !cutaway;
       for (const part of model.city.children) {
         const m = (part as T.Mesh).material as T.MeshStandardMaterial;
         m.side = T.DoubleSide;
+        m.clippingPlanes = streetView ? streetCut : null;
         m.transparent = opacity < 1;
         m.opacity = opacity;
         m.depthWrite = opacity === 1;
@@ -305,7 +324,12 @@ export function mountCity(
     }
     draw();
   }
-  function show(next: CityMode, place: Landmark | null) {
+  function show(
+    next: CityMode,
+    place: Landmark | null,
+    street: StreetView | null = null,
+  ) {
+    streetView = street;
     mode = next;
     selected = place;
     const plan = mode === "top" || mode === "map";
@@ -338,6 +362,16 @@ export function mountCity(
           (dist + (section ? 36 : 96)),
       );
     }
+    if (street) {
+      controls.target.set(street.x, street.y, street.z);
+      camera.position
+        .set(plan ? 0 : 340, plan ? 1400 : 930, plan ? 0.18 : 840)
+        .add(controls.target);
+      camera.zoom = Math.min(
+        controls.maxZoom,
+        (2 * Math.min(camera.right, camera.top)) / street.span,
+      );
+    }
     camera.updateProjectionMatrix();
     controls.update();
     style();
@@ -356,7 +390,7 @@ export function mountCity(
       if (closed) return;
       model = batchDistrict(source, area);
       scene.add(model.city);
-      show(mode, selected);
+      show(mode, selected, streetView);
       onModel("ready");
     } finally {
       dispose(source);
@@ -365,6 +399,38 @@ export function mountCity(
   load().catch(() => {
     if (!closed) onModel("error");
   });
+  async function loadStreets() {
+    const res = await fetch(base + "shibuya-streets.glb", {
+      signal: abort.signal,
+    });
+    if (!res.ok) throw Error("Street detail unavailable");
+    const { scene: root } = await new GLTFLoader().parseAsync(
+      await res.arrayBuffer(),
+      "",
+    );
+    if (closed) {
+      dispose(root);
+      return;
+    }
+    roads = root;
+    for (const part of root.children) {
+      if (!(part instanceof T.Mesh)) continue;
+      part.receiveShadow = true;
+      const { type } = part.userData;
+      if (["tactile", "crossing", "marking"].includes(type)) {
+        part.material.polygonOffset = true;
+        part.material.polygonOffsetFactor = -2;
+        part.material.polygonOffsetUnits = -2;
+      }
+    }
+    scene.add(root);
+    style();
+    onStreets("ready");
+  }
+  if (area === "shibuya")
+    loadStreets().catch(() => {
+      if (!closed) onStreets("error");
+    });
 
   let start: PointerEvent | undefined;
   function down(event: PointerEvent) {
@@ -374,6 +440,7 @@ export function mountCity(
     const press = start;
     start = undefined;
     if (
+      streetView ||
       !model?.city.visible ||
       !press ||
       press.pointerId !== event.pointerId ||
@@ -406,6 +473,26 @@ export function mountCity(
       markers = Array.from(
         canvas.parentElement!.querySelectorAll<HTMLElement>("[data-stop]"),
       );
+      if (streetView && roads) {
+        // Sample only street surfaces. A shelter roof would lift the pin above the curb.
+        const surfaces = roads.children.filter((p) =>
+          ["road", "sidewalk", "intersection", "island"].includes(
+            p.userData.type,
+          ),
+        );
+        const ray = new T.Raycaster();
+        ray.ray.direction.set(0, -1, 0);
+        for (const label of markers) {
+          ray.ray.origin.set(
+            Number(label.dataset.x),
+            streetView.y + 5,
+            Number(label.dataset.z),
+          );
+          label.dataset.streetHeight = String(
+            ray.intersectObjects(surfaces)[0]?.point.y ?? streetView.y,
+          );
+        }
+      }
       draw();
     },
     locate(
@@ -441,6 +528,8 @@ export function mountCity(
       }
       if (net) {
         network = transferLayer(net, level, walk, street, selectedPlatform);
+        roadFallback = street;
+        network.visible = !street || !roads;
         scene.add(network);
       }
       draw();

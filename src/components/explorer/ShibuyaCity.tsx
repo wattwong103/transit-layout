@@ -4,6 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import districts from "@/data/districts.json";
 import { explorerData } from "@/data/explorer";
 import {
+  streetViews,
+  streetViewFor,
+  streetPins,
+  type StreetView,
+} from "@/lib/streets";
+import {
   base,
   places,
   stationLink,
@@ -62,6 +68,8 @@ export default function ShibuyaCity({
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReturnType<typeof mountCity>>();
   const [model, setModel] = useState<CityStatus>("loading");
+  const [roads, setRoads] = useState<CityStatus>("loading");
+  const [streetView, setStreetView] = useState<StreetView | null>(null);
   const [map, setMap] = useState<CityStatus>("loading");
   const [mode, setMode] = useState<CityMode>(origin ? "transfer" : "3d");
   const [place, setPlace] = useState<Landmark | null>(initialPlace);
@@ -77,6 +85,7 @@ export default function ShibuyaCity({
   const [avoidStairs, setAvoidStairs] = useState(false);
   const from = approach(area, origin);
   const to = approach(area, arrival);
+  const bayView = streetViewFor(area, to);
   function setFrom(stop: Stop | null) {
     setOrigin(stop ? { area, stop } : null);
   }
@@ -109,12 +118,14 @@ export default function ShibuyaCity({
   );
   const markers = useMemo(
     () =>
-      [
-        to,
-        from,
-        ...results.filter((s) => s.id !== from?.id && s.id !== to?.id),
-      ].filter((s): s is Stop => !!s),
-    [from, to, results],
+      streetView
+        ? streetPins(streetView, stopList, to)
+        : [
+            to,
+            from,
+            ...results.filter((s) => s.id !== from?.id && s.id !== to?.id),
+          ].filter((s): s is Stop => !!s),
+    [from, to, results, streetView, stopList],
   );
   const walk = useMemo(
     () => (walks && to ? walks.route(to) : null),
@@ -162,6 +173,7 @@ export default function ShibuyaCity({
   }, [attempt, dataUrl]);
   useEffect(() => {
     setModel("loading");
+    setRoads("loading");
     setMap("loading");
     try {
       scene.current = mountCity(
@@ -169,7 +181,11 @@ export default function ShibuyaCity({
         area,
         setModel,
         setMap,
-        setPlace,
+        (p) => {
+          setStreetView(null);
+          setPlace(p);
+        },
+        setRoads,
       );
     } catch {
       setModel("error");
@@ -193,9 +209,22 @@ export default function ShibuyaCity({
       for (const [, shape, id] of net.areas)
         if (id === selectedPlatform) points.push(...shape);
     }
-    scene.current?.locate(from, to, points, !!section);
-    scene.current?.show(mode, place);
-  }, [mode, place, attempt, from, to, walk, net, section, selectedPlatform]);
+    if (street) scene.current?.locate(null, null);
+    else scene.current?.locate(from, to, points, !!section);
+    scene.current?.show(mode, place, streetView);
+  }, [
+    mode,
+    place,
+    attempt,
+    from,
+    to,
+    walk,
+    net,
+    section,
+    selectedPlatform,
+    streetView,
+    street,
+  ]);
   useEffect(() => {
     scene.current?.layer(net, level, walk, street, selectedPlatform);
   }, [net, level, walk, street, attempt, selectedPlatform]);
@@ -204,9 +233,10 @@ export default function ShibuyaCity({
   }, [opacity, attempt]);
   useEffect(() => {
     scene.current?.refreshMarkers();
-  }, [markers, street, labels, model, attempt, section]);
+  }, [markers, street, labels, model, attempt, section, streetView, roads]);
 
   function clear() {
+    setStreetView(null);
     setFrom(null);
     setTo(null);
     setPlace(null);
@@ -214,7 +244,12 @@ export default function ShibuyaCity({
   }
   function switchMode(next: CityMode) {
     closePanel();
+    if (next === "transfer" || next === "map") setStreetView(null);
     if (next === "3d" || next === "top") {
+      if (streetView) {
+        setMode(next);
+        return;
+      }
       setFrom(null);
       setTo(null);
       setLevel(null);
@@ -232,9 +267,16 @@ export default function ShibuyaCity({
     scene.current?.show(mode, null);
   }
   function choose(p: Landmark | null) {
+    setStreetView(null);
     closePanel();
     setPlace(p);
     if (p === place) scene.current?.show(mode, p);
+  }
+  function inspectStreet(view: StreetView | null) {
+    closePanel();
+    setStreetView(view);
+    setPlace(null);
+    if (!street) setMode("3d");
   }
   function select(stop: Stop) {
     if (stop.id === from?.id) return;
@@ -350,8 +392,10 @@ export default function ShibuyaCity({
               </summary>
               <p>
                 PLATEAU 2023 CityGML buildings use level of detail 2 with
-                illustrative colors and flat bases. Street widths are
-                illustrative.
+                illustrative colors.{" "}
+                {area === "shibuya"
+                  ? "LoD3 road surfaces use source elevations. Partial east-side street objects include bus stops, tactile paving and entrances. Check current signs."
+                  : "Buildings have flat bases. Street widths are illustrative."}
               </p>
               <p>
                 The Shibuya diagram shows schematic connections. For current
@@ -519,7 +563,7 @@ export default function ShibuyaCity({
               " on the GSI map. Drag to orbit and zoom to inspect."
             }
           />
-          <div hidden={!labels || !street || model !== "ready"}>
+          <div hidden={!labels || !street || !!streetView || model !== "ready"}>
             {places[area].map((p) => (
               <button
                 key={p.id}
@@ -532,8 +576,7 @@ export default function ShibuyaCity({
               </button>
             ))}
           </div>
-          {!street &&
-            !section &&
+          {((streetView && labels) || (!street && !section)) &&
             markers.map((s) => (
               <button
                 key={s.id}
@@ -553,13 +596,18 @@ export default function ShibuyaCity({
                 data-endpoint={s === from ? "A" : s === to ? "B" : undefined}
                 aria-label={title(s) + " · " + secondary(s)}
                 title={title(s) + " · " + secondary(s)}
-                onClick={() => select(s)}
+                onClick={() => {
+                  if (streetView) switchMode("transfer");
+                  select(s);
+                }}
               >
-                {s === from
-                  ? "A"
-                  : s === to && origin
-                    ? "B"
-                    : s.ref.replaceAll(";", "/") || "•"}
+                {streetView
+                  ? s.ref
+                  : s === from
+                    ? "A"
+                    : s === to && origin
+                      ? "B"
+                      : s.ref.replaceAll(";", "/") || "•"}
               </button>
             ))}
         </div>
@@ -605,7 +653,7 @@ export default function ShibuyaCity({
               </button>
             </div>
           )}
-          {street && !place && area === "shibuya" && (
+          {street && !place && !streetView && area === "shibuya" && (
             <div className="mobile-cutaways">
               <button
                 className="west-link mobile-west"
@@ -619,32 +667,68 @@ export default function ShibuyaCity({
             </div>
           )}
           {street && model === "ready" && (
-            <div className="city-options">
-              <label>
-                Buildings
-                <input
-                  type="range"
-                  aria-label="Building opacity"
-                  min="10"
-                  max="100"
-                  step="5"
-                  value={opacity}
-                  onChange={(e) => setOpacity(Number(e.target.value))}
-                />
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={labels}
-                  onChange={(e) => setLabels(e.target.checked)}
-                />
-                Labels
-              </label>
-            </div>
+            <>
+              {area === "shibuya" && roads === "ready" && (
+                <div className="city-options">
+                  <label>
+                    Street view
+                    <select
+                      aria-label="Street detail"
+                      value={streetView?.id ?? ""}
+                      onChange={(e) =>
+                        inspectStreet(
+                          streetViews.find((v) => v.id === e.target.value) ??
+                            null,
+                        )
+                      }
+                    >
+                      <option value="">Overview</option>
+                      {streetViews.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {streetView && to && (
+                    <button onClick={() => switchMode("transfer")}>
+                      Back to trip
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="city-options">
+                <label>
+                  {streetView ? "Cutaway" : "Buildings"}
+                  <input
+                    type="range"
+                    aria-label="Building opacity"
+                    min="10"
+                    max="100"
+                    step="5"
+                    value={opacity}
+                    onChange={(e) => setOpacity(Number(e.target.value))}
+                  />
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={labels}
+                    onChange={(e) => setLabels(e.target.checked)}
+                  />
+                  Labels
+                </label>
+              </div>
+            </>
           )}
           {!street &&
             (origin || to ? (
               <Trip
+                streetDetail={
+                  bayView && roads === "ready"
+                    ? () => inspectStreet(bayView)
+                    : undefined
+                }
                 from={origin?.stop ?? null}
                 remote={
                   origin && !from ? districts[origin.area].name : undefined
@@ -680,7 +764,13 @@ export default function ShibuyaCity({
               : map === "loading"
                 ? "Loading GSI map…"
                 : street
-                  ? district.buildings + " buildings · Flat ground"
+                  ? area === "shibuya"
+                    ? roads === "ready"
+                      ? "489 buildings · LoD3 streets"
+                      : roads === "error"
+                        ? "Street detail unavailable"
+                        : "Loading streets…"
+                    : district.buildings + " buildings · Flat ground"
                   : mode === "map"
                     ? "North up · Check signs"
                     : "Levels separated for clarity"}

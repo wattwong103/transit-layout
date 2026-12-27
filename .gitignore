@@ -35,3 +35,4 @@ next-env.d.ts
 /public/*-mobility.json
 /public/shibuya-west.glb
 /public/shibuya-underground.glb
+/public/shibuya-streets.glb

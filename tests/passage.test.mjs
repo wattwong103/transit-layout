@@ -2,6 +2,33 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { coordinates, leaves, decodeTile } from "../scripts/passage.mjs";
 import { underground } from "../scripts/underground.mjs";
+import { streetModel } from "../scripts/street-model.mjs";
+
+test("shared street corners are indexed without rounding adjacent vertices", () => {
+  const points = [
+    0, 16, 0, 1, 16, 0, 1, 16, 1, 0, 16, 0, 1, 16, 1, 0, 16.00001, 0,
+  ];
+  const { geometry } = streetModel({ road: points }).children[0];
+  assert.equal(geometry.attributes.position.count, 4);
+  assert.deepEqual(
+    geometry.toNonIndexed().attributes.position.array,
+    Float32Array.from(points),
+  );
+});
+
+test("street classes retain original elevations and separate physical layers", () => {
+  const tri = [0, 16, 0, 1, 16.1, 0, 1, 16.2, 1];
+  const scene = streetModel({ sidewalk: tri, bus: tri, marking: tri });
+  assert.equal(scene.children.length, 3);
+  assert.equal(scene.children[0].geometry.getAttribute("position").getY(0), 16);
+  assert.equal(scene.children[1].userData.type, "bus");
+  assert.notEqual(
+    scene.children[0].material.color.getHex(),
+    scene.children[1].material.color.getHex(),
+  );
+  assert.throws(() => streetModel({ undocumented: tri }));
+  assert.throws(() => streetModel({ bus: [Infinity, ...tri.slice(1)] }));
+});
 
 test("underground export batches by room and type, keeping wall openings separate", () => {
   const row = (type, coords) => ({

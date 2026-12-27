@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import * as THREE from "three";
 import { exportGLB } from "./export-glb.mjs";
 import { underground } from "./underground.mjs";
+import { streetModel } from "./street-model.mjs";
 
 function validate(bytes, count) {
   const json = JSON.parse(
@@ -107,40 +108,62 @@ for (const [area, { buildings: count }] of Object.entries(districts)) {
   console.log(area, count, "buildings ready");
 }
 
-const interior = new URL("../public/shibuya-underground.glb", import.meta.url);
-const cached = await readFile(interior).catch((err) => {
-  if (err.code !== "ENOENT") throw err;
-});
-const bytes =
-  cached ??
-  (await exportGLB(
-    underground(
-      JSON.parse(
-        execFileSync(
-          "python3",
-          ["scripts/shibuya-surfaces.py", "shibuya", "underground"],
-          { maxBuffer: 32 * 1024 * 1024, encoding: "utf8" },
+async function detail(layer, convert, verify) {
+  const target = new URL(
+    "../public/shibuya-" + layer + ".glb",
+    import.meta.url,
+  );
+  const cached = await readFile(target).catch((err) => {
+    if (err.code !== "ENOENT") throw err;
+  });
+  const bytes =
+    cached ??
+    (await exportGLB(
+      convert(
+        JSON.parse(
+          execFileSync(
+            "python3",
+            ["scripts/shibuya-surfaces.py", "shibuya", layer],
+            { maxBuffer: 32 * 1024 * 1024, encoding: "utf8" },
+          ),
         ),
       ),
-    ),
-  ));
-const { nodes } = JSON.parse(
-  bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)),
-);
-const totals = {};
-for (const {
-  extras: { type, count },
-} of nodes)
-  totals[type] = (totals[type] ?? 0) + count;
-if (
-  totals.FloorSurface !== 145 ||
-  totals.Door !== 188 ||
-  totals.IntBuildingInstallation !== 5 ||
-  totals.InteriorWallSurface !== 1802 ||
-  totals.Window !== 23 ||
-  new Set(nodes.map((n) => n.extras.room)).size !== 3
-)
-  throw Error("Unexpected Shibuya underground coverage");
-validate(bytes, nodes.length);
-if (!cached) await writeFile(interior, bytes);
-console.log("Shibuya underground ·", nodes.length, "batches ready");
+    ));
+  const { nodes } = JSON.parse(
+    bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)),
+  );
+  verify(nodes);
+  validate(bytes, nodes.length);
+  if (!cached) await writeFile(target, bytes);
+  console.log("Shibuya", layer, nodes.length, "batches ready");
+}
+
+await detail("underground", underground, (nodes) => {
+  const totals = {};
+  for (const {
+    extras: { type, count },
+  } of nodes)
+    totals[type] = (totals[type] ?? 0) + count;
+  if (
+    totals.FloorSurface !== 145 ||
+    totals.Door !== 188 ||
+    totals.IntBuildingInstallation !== 5 ||
+    totals.InteriorWallSurface !== 1802 ||
+    totals.Window !== 23 ||
+    new Set(nodes.map((n) => n.extras.room)).size !== 3
+  )
+    throw Error("Unexpected Shibuya underground coverage");
+});
+await detail("streets", streetModel, (nodes) => {
+  const layers = Object.fromEntries(
+    nodes.map(({ extras }) => [extras.type, extras.triangles]),
+  );
+  if (
+    nodes.length !== 13 ||
+    layers.bus !== 1068 ||
+    layers.entrance !== 2684 ||
+    layers.sidewalk !== 13978 ||
+    layers.crossing !== 3757
+  )
+    throw Error("Unexpected Shibuya street coverage");
+});

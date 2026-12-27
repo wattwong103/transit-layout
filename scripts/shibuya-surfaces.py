@@ -115,7 +115,51 @@ def underground():
     json.dump(batches, sys.stdout, separators=(",", ":"), allow_nan=False)
 
 
+STREET_TILES = {
+    "53393585 tran": (431682759, 1028753, "b334679bd61192a6ebac496766421319349ef132012ecd6c03965d3cb3727c56"),
+    "53393586 tran": (432711592, 1640293, "f22ad7390adb32147bbb7622e98d0f23e19b12bf6f737c46c73ed27a4c4adcd2"),
+    "53393595 tran": (434850657, 1406383, "a1f5660ee4f7d95db8e36fe33b4708d5d5f32815f35936a11c1a41b4f6c900ec"),
+    "53393596 tran": (436257120, 2592307, "49aa262555659a5eebbf8909c9718a19e7a97c4776f52307fb1dfb3ecc85991c"),
+    "53393586 frn": (471239000, 1751804, "50fe1d1b8835f7efa3307059f296adc10ec3afd90f17342b87b8c518865467f4"),
+    "53393596 frn": (473082124, 4943734, "7c7dfe4aa00f45b0427870c15b1161307396c022a6099ffd18bdd6ff9af783b9"),
+}
+
+
+def streets():
+    # Functions from the archive's TrafficArea, AuxiliaryTrafficArea and
+    # CityFurniture dictionaries. The flat LoD2 copies are omitted.
+    road = {"1000": "road", "1020": "intersection", "2000": "sidewalk", "3000": "island"}
+    furniture = {
+        "1110": "crossing", "1030": "marking", "1120": "marking", "1010": "marking",
+        "1040": "marking", "4020": "entrance", "8010": "bus", "8150": "tactile",
+        "4900": "signal", "4200": "lamp", "2000": "barrier", "4800": "column",
+    }
+    vertices = {}
+    for name, source in STREET_TILES.items():
+        data = extract(name, source)
+        for _, feature in ET.iterparse(io.BytesIO(data), events=("end",)):
+            tag = feature.tag.split("}")[-1]
+            if tag not in ("TrafficArea", "AuxiliaryTrafficArea", "CityFurniture"):
+                continue
+            item = tag == "CityFurniture"
+            kind = (furniture if item else road).get(feature.findtext("{*}function"))
+            if kind:
+                prop = "lod3Geometry" if item else "lod3MultiSurface"
+                for polygon in feature.findall("{*}" + prop + "//{*}Polygon"):
+                    triangle = ring(polygon.find(".//{*}posList"))
+                    if not any(abs(x) <= 320 and abs(z) <= 270 for x, _, z in triangle):
+                        continue
+                    if len(triangle) != 3 or polygon.find("{*}interior") is not None:
+                        raise ValueError("Expected LoD3 triangles in " + name)
+                    vertices.setdefault(kind, []).extend(v for p in triangle for v in p)
+            feature.clear()
+    json.dump(vertices, sys.stdout, separators=(",", ":"), allow_nan=False)
+
+
 def main():
+    if sys.argv[1:] == ["shibuya", "streets"]:
+        streets()
+        return
     if sys.argv[1:] == ["shibuya", "underground"]:
         underground()
         return

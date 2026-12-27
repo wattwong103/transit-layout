@@ -1265,6 +1265,18 @@ button {
 .city-options label {
   gap: 9px;
 }
+.city-options select {
+  color: var(--teal);
+  background: white;
+  padding: 6px;
+  border: 1px solid #bacfc7;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.city-options button {
+  color: var(--teal);
+  font-weight: 600;
+}
 .city-options input {
   accent-color: var(--rust);
   cursor: pointer;

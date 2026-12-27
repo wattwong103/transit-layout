@@ -153,8 +153,28 @@ def main():
         buildings.objects.link(obj)
     if len(buildings.objects) != meta["buildings"]:
         raise ValueError("Unexpected building count")
+    if district == "shibuya":
+        scene["buildings"] = "Tokyo Metropolitan Government / PLATEAU 2023, EPSG:6697 height"
+        for obj in buildings.objects:
+            if "z0" in obj and not obj.get("elevated"):
+                obj.location.z += obj["z0"]
+                obj["elevated"] = True
+        streets = collection("PLATEAU | Streets")
+        bpy.ops.import_scene.gltf(filepath=str(root / "public/shibuya-streets.glb"))
+        for obj in list(scene.objects):
+            if not obj.get("key", "").startswith("street-"):
+                continue
+            for group in list(obj.users_collection):
+                group.objects.unlink(obj)
+            streets.objects.link(obj)
+        if len(streets.objects) != 13:
+            raise ValueError("Unexpected street coverage")
     bpy.ops.object.select_all(action="DESELECT")
     transfers(network)
+    if district == "shibuya":
+        for group in scene.collection.children:
+            if group.name.startswith("OSM |"):
+                group.hide_viewport = group.hide_render = True
     for area in bpy.context.screen.areas:
         if area.type == "VIEW_3D":
             space = area.spaces.active

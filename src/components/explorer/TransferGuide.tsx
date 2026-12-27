@@ -150,6 +150,7 @@ function directions(to: Stop, from: Stop | null, mode: string) {
   return "https://www.google.com/maps/dir/?" + params.toString();
 }
 export function Trip({
+  streetDetail,
   avoidStairs,
   toggleStairs,
   section,
@@ -171,6 +172,7 @@ export function Trip({
   section: WalkSection | null;
   inspect: (s: WalkSection | null) => void;
   avoidStairs: boolean;
+  streetDetail?: () => void;
   toggleStairs: () => void;
   begin: () => void;
   clear: () => void;
@@ -306,6 +308,7 @@ export function Trip({
           <button onClick={choose}>Find end</button>
         )}
         {diagram && <button onClick={diagram}>Diagram</button>}
+        {streetDetail && <button onClick={streetDetail}>Street detail</button>}
         {pair && !remote && (
           <button aria-pressed={avoidStairs} onClick={toggleStairs}>
             {avoidStairs ? "✓ " : ""}Skip stairs
