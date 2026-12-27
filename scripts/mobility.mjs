@@ -1,7 +1,7 @@
 // Keep OSM-derived data in a separate downloadable database (ODbL).
 const rad = Math.PI / 180;
 const round = (n) => Math.round(n * 100) / 100;
-export const formatVersion = 8;
+export const formatVersion = 9;
 const isWalkable = (kind) =>
   ["walk", "steps", "crossing", "escalator"].includes(kind);
 function levels(t) {
@@ -123,7 +123,39 @@ function stairLevels(elements) {
   };
 }
 
+function carUse(e, ways) {
+  const t = e.tags;
+  const restricted = (tags) =>
+    [tags.access, tags.vehicle, tags.motor_vehicle, tags.motorcar].some(
+      (v) => v && !["yes", "public", "permissive", "designated"].includes(v),
+    );
+  if (restricted(t)) return "restricted";
+  if (t.amenity === "car_rental") return "rental";
+  if (t.amenity === "parking") return "parking";
+  if (t.entrance === "exit" || /出庫口|exit only/i.test(t.name)) return "exit";
+  if (e.type !== "node") return "unknown";
+  const links = ways.filter((w) => w.nodes.includes(e.id));
+  const drives = links.filter((w) => lineType(w.tags) === "road");
+  if (!drives.length && links.some((w) => isWalkable(lineType(w.tags))))
+    return "pedestrian";
+  if (drives.some((w) => restricted(w.tags))) return "restricted";
+  if (/入庫口/.test(t.name)) return "entry";
+  // Classify a ramp only at the sole endpoint of a one-way service road.
+  const w = drives[0];
+  if (
+    drives.length !== 1 ||
+    w.tags.highway !== "service" ||
+    !["yes", "-1"].includes(w.tags.oneway)
+  )
+    return "unknown";
+  const reverse = w.tags.oneway === "-1";
+  if (w.nodes[0] === e.id) return reverse ? "entry" : "exit";
+  if (w.nodes.at(-1) === e.id) return reverse ? "exit" : "entry";
+  return "unknown";
+}
+
 export function compile(osm, origin) {
+  const roads = osm.elements.filter((e) => e.type === "way" && e.tags?.highway);
   const landings = stairLevels(osm.elements);
   const scale = 6378137 * Math.cos(origin.lat * rad);
   const north = Math.asinh(Math.tan(origin.lat * rad));
@@ -297,6 +329,7 @@ export function compile(osm, origin) {
       kind,
       x,
       z,
+      carUse: kind === "car" ? carUse(e, roads) : undefined,
       lat: +lat.toFixed(7),
       lon: +lon.toFixed(7),
       levels: lv,
@@ -335,6 +368,15 @@ export function compile(osm, origin) {
     return inRing;
   }
   for (const s of stops) {
+    // The Busta taxi rank is on the arrivals deck. An unlevelled marker
+    // here must not pick up paths on the ground or the rail platforms.
+    if (
+      s.kind === "taxi" &&
+      s.id === "node/3996889220" &&
+      s.ja === "バスタ新宿" &&
+      !s.levels.length
+    )
+      continue;
     const direct = s.id.startsWith("node/")
       ? Array.from(access.get(Number(s.id.slice(5))) || [])
       : [];

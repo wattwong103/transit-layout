@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import districts from "@/data/districts.json";
 import { explorerData } from "@/data/explorer";
 import { terminalGroup } from "@/lib/boarding";
+import { canDrive, nearbyParking } from "@/lib/road";
 import { readTrip, resolveStop, tripHash } from "@/lib/trip";
 import {
   districtStreets,
@@ -124,6 +125,15 @@ export default function ShibuyaCity({
     }
   }, [area, permalink, invalidLink, street]);
   const stopList = useMemo(() => net?.stops.map(withGuide) ?? [], [net]);
+  const parking = useMemo(
+    () =>
+      to && !canDrive(to)
+        ? nearbyParking(stopList, to)
+            .filter((s) => s.id !== from?.id)
+            .slice(0, 3)
+        : [],
+    [to, stopList, from],
+  );
   const bays = useMemo(
     () => terminalGroup(stopList, origin || street ? null : to),
     [origin, street, stopList, to],
@@ -859,6 +869,11 @@ export default function ShibuyaCity({
               <Trip
                 key={to?.id}
                 permalink={permalink}
+                parking={parking}
+                showParking={(s) => {
+                  setLevel(null);
+                  select(s);
+                }}
                 split={split}
                 showAfterGate={(after) => {
                   setFocused(null);

@@ -247,6 +247,15 @@ export function boardingGuide(stop: Stop): Stop {
       };
   }
   if (stop.kind !== "bus") return stop;
+  if (stop.id === "node/2232061779" && stop.ja === "渋谷駅西口" && !stop.ref)
+    return {
+      ...stop,
+      name: "Shibuya West · Toei",
+      destination: "Ikebukuro Sunshine City / Waseda University",
+      keywords: "池袋サンシャインシティ 早大正門",
+      note: "West · Star on the Toei map · Confirm direction",
+      guide: toei,
+    };
   const bay = shibuya[stop.id];
   if (!bay || bay[0] !== stop.ref) {
     if (stop.ja === "渋谷駅" && !stop.routes)

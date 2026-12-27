@@ -299,6 +299,56 @@ test("alighting stops are searchable and never presented as a regular departure"
   assert.deepEqual(filterStops([s], "bus", "降車", null), [s]);
   assert.deepEqual(filterStops([s], "all", "Bay 21", null), [s]);
 });
+import { nearbyParking, roadGuide } from "../src/lib/road";
+test("parking suggestions exclude exit ramps, pedestrian links, rentals and customer parking", () => {
+  const spaces = (
+    [
+      "exit",
+      "entry",
+      "pedestrian",
+      "restricted",
+      "rental",
+      "parking",
+      "unknown",
+    ] as const
+  ).map((carUse, i) => ({
+    ...stop(0, "car"),
+    id: String(i),
+    x: 100 - i * 10,
+    carUse,
+  }));
+  assert.deepEqual(
+    nearbyParking(spaces, stop(0, "taxi")).map((s) => s.id),
+    ["5", "1"],
+  );
+  assert.match(roadGuide(spaces[0]).note!, /exit/i);
+  assert.match(
+    roadGuide({ ...spaces[1], name: "Parking entrance", x: 60, z: -80 }).name,
+    /100 m NE/,
+  );
+  const rank = roadGuide({
+    ...stop(0, "taxi"),
+    levels: [],
+    access: [],
+    id: "node/3996889220",
+    ja: "バスタ新宿",
+  });
+  assert.equal(rank.signed, "3F");
+  assert.deepEqual(rank.levels, [2]);
+  assert.match(rank.note!, /private cars/i);
+});
+test("Toei west services have an unnumbered boarding point distinct from east bays 71 and 72", () => {
+  const west = boardingGuide({
+    ...stop(0, "bus"),
+    ref: "",
+    id: "node/2232061779",
+    ja: "渋谷駅西口",
+    routes: "早81;池86",
+  });
+  assert.match(west.destination!, /Waseda/);
+  assert.deepEqual(filterStops([west], "bus", "west Ikebukuro", null), [west]);
+  assert.equal(west.ref, "");
+});
 test("Tokyo underground terminal guides distinguish A and B from JR surface coaches", () => {
   for (const [ref, ja] of [
     ["A01", "バスターミナル東京八重洲 地下A"],

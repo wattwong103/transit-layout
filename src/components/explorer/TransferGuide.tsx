@@ -1,5 +1,6 @@
 import type { Area } from "@/lib/shibuya";
 import { platformGuide } from "@/lib/platforms";
+import { canDrive, parkingGuides, roadGuide } from "@/lib/road";
 import {
   boardingGuide,
   tokyu as bays,
@@ -67,6 +68,7 @@ export function Guides({ area }: { area: Area }) {
   return (
     <div className="guides">
       <strong>Operator maps</strong>
+      <Link url={parkingGuides[area][1]}>{parkingGuides[area][0]}</Link>
       <Link
         url={"https://www.kotsu.metro.tokyo.jp/bus/noriba/" + area + ".html"}
       >
@@ -81,6 +83,7 @@ export function Guides({ area }: { area: Area }) {
   );
 }
 export function withGuide(s: Stop): Stop {
+  if (s.kind === "car" || s.kind === "taxi") return roadGuide(s);
   if (s.dropOff) return boardingGuide(s);
   if (s.kind === "platform") return platformGuide(s);
   if (s.id === "node/1681588685" || s.id === "node/12336491231")
@@ -216,6 +219,8 @@ function CopyLink({ hash }: { hash: string }) {
   );
 }
 export function Trip({
+  parking,
+  showParking,
   split,
   showAfterGate,
   permalink,
@@ -237,6 +242,8 @@ export function Trip({
   diagram,
 }: {
   permalink: string | null;
+  parking: Stop[];
+  showParking: (s: Stop) => void;
   split: GatePreview | null;
   showAfterGate: (after: boolean) => void;
   suggestions?: ExitOption[];
@@ -408,6 +415,27 @@ export function Trip({
             </details>
           )
         )}
+        {to && parking.length > 0 && (
+          <details className="trip-options">
+            <summary>Nearby parking</summary>
+            <p>
+              Straight-line distance to {title(to)}. Select a car park to change
+              the destination. Check entrance signs, fees and availability.
+            </p>
+            {parking.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => showParking(p)}
+                disabled={p.id === from?.id}
+              >
+                <b>{p.name}</b>
+                <span>
+                  ~{Math.round(Math.hypot(p.x - to.x, p.z - to.z))} m →
+                </span>
+              </button>
+            ))}
+          </details>
+        )}
         {from && !to && (
           <p>Pick another place here or switch stations above.</p>
         )}
@@ -495,7 +523,17 @@ export function Trip({
           <>
             <Link url={directions(s, from, "walking")}>Walk</Link>
             <Link url={directions(s, from, "transit")}>Transit</Link>
-            <Link url={directions(s, from, "driving")}>Drive</Link>
+            {canDrive(s) && (
+              <Link
+                url={directions(
+                  s,
+                  from && canDrive(from) ? from : null,
+                  "driving",
+                )}
+              >
+                {from && !canDrive(from) ? "Drive from your location" : "Drive"}
+              </Link>
+            )}
           </>
         )}
         <Link url={"https://www.openstreetmap.org/" + s.id}>OSM</Link>

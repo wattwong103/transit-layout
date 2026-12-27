@@ -54,6 +54,14 @@ export type Stop = {
   operator?: string;
   routes?: string;
   dropOff?: boolean;
+  carUse?:
+    | "rental"
+    | "restricted"
+    | "parking"
+    | "entry"
+    | "exit"
+    | "pedestrian"
+    | "unknown";
   plaza?: string;
   terminal?: "busta" | "yaesuA" | "yaesuB";
   destination?: string;

@@ -7,12 +7,20 @@
 1. Open **Transfers** for an exploded 3D view or **Map** for a north-up plan. Teal paths show walkways. Orange indicates stairs and yellow marks rail platforms. The display separates levels vertically for clarity.
 2. Choose a pin or search the directory. On a phone, use **Search**. Try Hachiko Exit, A8, Yamanote, Mark City or a bus number. Change the category to view only local buses, highway buses, trains, taxi stands, car facilities, gates, lifts or cycle parking.
 3. Select **Start here** and choose an endpoint. **Continuous walks only** filters the directory to places connected by mapped paths. **Skip stairs** excludes mapped steps and escalators. Barriers or unmapped stairs can still exist. The pink line follows mapped paths. Labels A and B mark the endpoints. The distance covers the mapped walk and excludes any reported gaps. **Trace walk** focuses on each section in order, with a dot at its end. Headings use eight compass directions. **Reverse** recomputes the route in the other direction.
-4. Switch stations after selecting a start to plan a trip between districts. **Walk**, **Transit** and **Drive** pass the selected coordinates to Google Maps. Driving directions to a marker do not imply permission to park or drop off there.
+4. Switch stations after selecting a start to plan a trip between districts. **Walk** and **Transit** pass the selected coordinates to Google Maps. For a drive, open **Nearby parking** or search the **Car** directory. Selecting a car park changes the destination. **Drive** opens Google Maps for a parking area, inbound ramp or rental office. A selected car origin is included when it also supports driving. Otherwise choose the starting location in Maps.
 5. Select **Copy link** to reopen the place or trip on another device. You can also copy the browser address. The link includes the district, public map IDs, place types, displayed references and stair preference. Opening a link recomputes the trip from the current map. A missing, reclassified or renumbered endpoint prompts a new search. The link does not store a particular camera angle or walking section.
 
 Use operator maps and local signs for current boarding assignments, restricted areas and accessible routes. Coverage includes nearby stops and duplicate or legacy map records. The public map can be incomplete or outdated. There are no live departures or closure feeds.
 
+### Cars and taxis
+
+Nearby parking lists up to three places by straight-line distance from a selected pin. An anonymous facility's name shows its distance and compass bearing from the district map center. An area marker may be far from its driveway. The car directory distinguishes entry and exit labels, one-way service roads ending at a ramp, pedestrian-only links, restricted sites and unconfirmed access. Check fees, availability and entry signs. See [Mark City parking](https://www.s-markcity.co.jp/access/?content=about_parking), [Yaesu parking](https://www.yaechika.com/access/) and [Subnade parking](https://www.subnade.co.jp/about/parking/).
+
+In Shibuya, check the [Tokyo Taxi Center suspension notice for the west plaza](https://www.tokyo-tc.or.jp/news/driver/000442/) during construction. At Busta Shinjuku the taxi rank is on [the 3F arrivals deck](https://www.ktr.mlit.go.jp/ktr_content/content/000908560.pdf#page=19). The viewer places its unlevelled OSM pin on the arrivals floor and excludes it from ground walking previews. [Private vehicle access is restricted](https://www.ktr.mlit.go.jp/toukoku/toukoku00002.html).
+
 ### Boarding guides
+
+Search **West Ikebukuro** for the unnumbered west stop marked with a star on [Toei's Shibuya map](https://www.kotsu.metro.tokyo.jp/bus/noriba/shibuya.html). East departures for Ikebukuro and Waseda use bays 71 and 72 respectively.
 
 For a train-to-bus example, start at Shibuya **Platform 3** on the Toyoko and Fukutoshin lines, then choose **Bay 51**. Leave **Continuous walks only** off. When the paths reach opposite sides of the same ticket gate, switch between **A → Gate** and **Gate → B**. Each side has its own trace. Confirm fare, gate direction and access on site. Neither walk crosses the gate. Some walks stop short of the platform marker or bay. A platform reference point can be several car lengths from the stairs.
 

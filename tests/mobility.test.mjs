@@ -80,6 +80,51 @@ test("a plaza approach requires a public pedestrian area and a real shared walk 
   );
 });
 
+test("Busta taxi stand never borrows a ground path when its mapped level is missing", () => {
+  const n = make(
+    walk,
+    point(3996889220, 20, 1, { amenity: "taxi", name: "バスタ新宿" }),
+  );
+  assert.deepEqual(n.stops[0].access, []);
+});
+test("parking ramps distinguish one-way egress, inbound access and pedestrian links", () => {
+  const ramp = (id, x, tags = {}) =>
+    point(id, x, 5, { amenity: "parking_entrance", ...tags });
+  const out = ramp(3, 10),
+    entry = ramp(4, 20),
+    foot = ramp(5, 30),
+    signed = ramp(6, 40, { name: "区役所側出庫口" });
+  const service = { highway: "service", oneway: "yes" };
+  const n = make(
+    out,
+    entry,
+    foot,
+    signed,
+    path(20, [out, a], service),
+    path(21, [b, entry], service),
+    path(22, [a, foot], { highway: "footway" }),
+    point(7, 50, 5, { amenity: "parking", access: "customers" }),
+    point(8, 60, 5, { amenity: "car_rental" }),
+  );
+  assert.deepEqual(
+    n.stops.map((s) => s.carUse),
+    ["exit", "entry", "pedestrian", "exit", "restricted", "rental"],
+  );
+});
+test("vehicle restrictions override entry labels and reversed one-way ramps use the correct end", () => {
+  const entry = point(3, 5, 5, { amenity: "parking_entrance", name: "入庫口" });
+  const ramp = point(4, 10, 5, { amenity: "parking_entrance" });
+  const n = make(
+    entry,
+    ramp,
+    path(20, [a, entry], { highway: "service", access: "private" }),
+    path(21, [ramp, b], { highway: "service", oneway: "-1" }),
+  );
+  assert.deepEqual(
+    n.stops.map((s) => s.carUse),
+    ["restricted", "entry"],
+  );
+});
 test("Hachiko bay 29 is a local shuttle, Mark City is a coach terminal", () => {
   const data = make(
     point(1, 3, 7, {
