@@ -13,6 +13,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { ExplorerViewProps } from "@/types/explorer";
+import { roofLabelPositions } from "@/lib/exterior";
+import { floorFocus } from "@/lib/mobility";
+import { buildDistrict } from "./district";
 import { getSelection } from "@/lib/explorer";
 import {
   buildModel,
@@ -222,26 +225,53 @@ function ArchitecturalScene(props: SceneProps) {
     };
   }, [data, separation, scene, invalidate, hostRef, overlayRef]);
 
+  const districtView = contextMode === "buildings";
   // Selection preserves meshes, buffers, labels, and keyboard focus.
   useEffect(() => {
     const model = modelRef.current;
     if (!model) return;
     const selection = getSelection(data, selectedId);
+    if (
+      districtView &&
+      !model.group.children.some(
+        (child) => child.userData.category === "streetscape",
+      )
+    ) {
+      const district = buildDistrict(data);
+      model.group.add(...district);
+      if (hostRef.current)
+        hostRef.current.dataset.objectCount = String(
+          model.objects + district.length,
+        );
+    }
     for (const entity of model.group.children) {
       const meta = entity.userData;
       const matches =
         activeLevel === "all" || meta.levels?.includes(activeLevel);
+      const highlighted = selection.highlightedIds.has(meta.id);
+      if (meta.category === "architecture" || meta.category === "streetscape") {
+        entity.visible = districtView;
+        const mat = (
+          entity as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+        ).material;
+        mat.emissive.set(highlighted ? "#147782" : "#000000");
+        continue;
+      }
+      if (meta.category === "link") {
+        entity.visible =
+          contextMode !== "station" &&
+          matches &&
+          (selectedId === meta.exitId || selectedId === meta.buildingId);
+        entity.scale.y = districtView ? 0 : 1;
+        entity.position.y = districtView ? 3 : 0;
+        continue;
+      }
+      if (meta.category === "exit")
+        entity.position.y = districtView ? meta.streetOffset : 0;
       entity.visible =
         meta.category === "building"
-          ? contextMode !== "station"
-          : meta.category === "link"
-            ? contextMode !== "station" &&
-              matches &&
-              (selectedId === meta.exitId || selectedId === meta.buildingId)
-            : matches &&
-              (meta.category === "exit" || contextMode !== "buildings");
-      if (meta.category === "link") continue;
-      const highlighted = selection.highlightedIds.has(meta.id);
+          ? contextMode === "both"
+          : matches && (meta.category === "exit" || !districtView);
       entity.traverse((object) => {
         const material = (object as THREE.Mesh).material;
         if (!material) return;
@@ -253,25 +283,19 @@ function ArchitecturalScene(props: SceneProps) {
             colored.color.set("#087f91");
           else if (selectedId && !highlighted)
             colored.color.lerp(new THREE.Color("#d5d6d1"), 0.32);
-          if (meta.category === "building") {
-            const solidEnvelope =
-              contextMode === "buildings" && object.type === "Mesh";
-            mat.opacity = solidEnvelope
-              ? highlighted
-                ? 0.95
-                : 0.8
-              : highlighted
-                ? 0.45
-                : mat.userData.baseOpacity;
-            mat.depthWrite = solidEnvelope;
-          }
+          if (meta.category === "building")
+            mat.opacity = highlighted ? 0.45 : mat.userData.baseOpacity;
         }
       });
     }
     for (const label of model.labels) {
       if (!label.element) continue;
       const highlighted = label.id && selection.highlightedIds.has(label.id);
-      label.element.style.color = highlighted ? "#087786" : label.color;
+      label.element.style.color = highlighted
+        ? "#087786"
+        : districtView && label.kind === "building"
+          ? "#393e3c"
+          : label.color;
       label.element.style.background =
         label.kind === "exit"
           ? "#ffe17b"
@@ -294,20 +318,35 @@ function ArchitecturalScene(props: SceneProps) {
     data,
     separation,
     contextMode,
+    districtView,
+    hostRef,
     activeLevel,
     selectedId,
     showLabels,
     invalidate,
   ]);
 
+  const portraitDistrict =
+    districtView && size.width < 520 && size.height > size.width * 0.72;
+  const portraitFloor = floorFocus(
+    size.width,
+    size.height,
+    contextMode,
+    activeLevel,
+  );
+  const focusedLevel = portraitFloor ? activeLevel : null;
   const fitRef = useRef<(reset: boolean) => void>(() => {});
   fitRef.current = (reset) => {
     const model = modelRef.current;
     const controls = controlsRef.current;
     if (!model || !controls || !size.width || !size.height) return;
     if (reset || firstFit.current) {
-      camera.position.set(160, 210, 390);
-      controls.target.set(0, -25, 0);
+      controls.maxPolarAngle = districtView ? Math.PI * 0.48 : Math.PI * 0.8;
+      if (portraitFloor) camera.position.set(480, 590, 65);
+      else if (portraitDistrict) camera.position.set(440, 565, 76);
+      else if (districtView) camera.position.set(205, 370, 400);
+      else camera.position.set(160, 210, 390);
+      controls.target.set(0, districtView ? 0 : -25, 0);
       camera.lookAt(controls.target);
       firstFit.current = false;
     }
@@ -337,9 +376,13 @@ function ArchitecturalScene(props: SceneProps) {
     const point = new THREE.Vector3();
     for (const entity of model.group.children) {
       const category = entity.userData.category;
+      if (portraitFloor && !entity.userData.levels?.includes(activeLevel))
+        continue;
       if (
         category === "link" ||
-        (category === "building" && contextMode === "station") ||
+        ((category === "streetscape" || category === "architecture") &&
+          !districtView) ||
+        (category === "building" && contextMode !== "both") ||
         (category === "station" && contextMode === "buildings")
       )
         continue;
@@ -355,7 +398,11 @@ function ArchitecturalScene(props: SceneProps) {
       });
     }
     for (const label of model.labels)
-      if (label.kind === "floor" && contextMode !== "buildings")
+      if (
+        label.kind === "floor" &&
+        contextMode !== "buildings" &&
+        !portraitFloor
+      )
         add(label.position);
     if (!Number.isFinite(minX)) return;
     const center = right
@@ -365,8 +412,12 @@ function ArchitecturalScene(props: SceneProps) {
     controls.target.copy(center);
     camera.position.copy(center).addScaledVector(forward, 600);
     const unitsPerPixel = Math.max(
-      (maxX - minX) / Math.max(size.width - 42, 1),
-      (maxY - minY) / Math.max(size.height - 40, 1),
+      (maxX - minX) / Math.max(size.width - (portraitFloor ? 116 : 42), 1),
+      (maxY - minY) /
+        Math.max(
+          size.height - (portraitFloor ? 246 : districtView ? 64 : 40),
+          1,
+        ),
     );
     camera.left = (-unitsPerPixel * size.width) / 2;
     camera.right = -camera.left;
@@ -382,30 +433,32 @@ function ArchitecturalScene(props: SceneProps) {
   }, [data, separation, contextMode, size.width, size.height]);
   useEffect(() => {
     fitRef.current(true);
-  }, [resetKey]);
+  }, [resetKey, districtView, portraitDistrict, focusedLevel]);
 
   useFrame(() => {
     const model = modelRef.current;
     if (!model) return;
-    for (const detail of model.details) detail.visible = camera.zoom > 1.7;
+    for (const detail of model.details)
+      detail.visible =
+        camera.zoom > 1.7 ||
+        detail.userData.showOnFloor === current.current.activeLevel;
     const { selectedId, showLabels, contextMode, activeLevel } =
       current.current;
     const selection = getSelection(current.current.data, selectedId);
-    const priority = (label: LabelRecord) =>
-      (label.id !== null && label.id === selectedId) ||
-      label.element === document.activeElement
-        ? 120
-        : label.id && selection.highlightedIds.has(label.id)
-          ? 119
-          : label.kind === "building" && contextMode === "buildings"
-            ? 110
-            : label.kind === "floor"
-              ? 100
-              : label.kind === "exit"
-                ? 70
-                : label.kind === "platform"
-                  ? 60
-                  : 30;
+    const filterExits = contextMode === "buildings" && activeLevel !== "all";
+    const priority = (label: LabelRecord) => {
+      if (
+        (label.id !== null && label.id === selectedId) ||
+        label.element === document.activeElement
+      )
+        return 120;
+      if (label.id && selection.highlightedIds.has(label.id)) return 119;
+      if (label.kind === "exit" && filterExits) return 115;
+      if (label.kind === "building" && contextMode === "buildings") return 110;
+      if (label.kind === "floor") return 100;
+      if (label.kind === "exit") return 70;
+      return label.kind === "platform" ? 60 : 30;
+    };
     const occupied: {
       left: number;
       right: number;
@@ -431,19 +484,28 @@ function ArchitecturalScene(props: SceneProps) {
       const densityHidden =
         !selected &&
         !highlighted &&
-        ((label.kind === "space" && camera.zoom < 1.55) ||
+        ((label.kind === "exit" &&
+          contextMode === "buildings" &&
+          activeLevel === "all" &&
+          camera.zoom < 1.35) ||
+          (label.kind === "space" && camera.zoom < 1.55) ||
           label.kind === "connector");
       const enabled =
         modeMatches &&
         (label.kind === "building" || matches) &&
-        (showLabels || label.kind === "exit" || selected) &&
+        (showLabels ||
+          (label.kind === "exit" && contextMode !== "buildings") ||
+          selected ||
+          highlighted) &&
         !densityHidden;
       if (!enabled) {
         button.style.display = "none";
         if (label.leader) label.leader.style.display = "none";
         continue;
       }
-      projected.copy(label.position).project(camera);
+      projected.copy(label.position);
+      if (contextMode === "buildings" && label.kind === "exit") projected.y = 7;
+      projected.project(camera);
       const x = ((projected.x + 1) * size.width) / 2,
         y = ((1 - projected.y) * size.height) / 2;
       button.style.display = "block";
@@ -466,7 +528,29 @@ function ArchitecturalScene(props: SceneProps) {
             candidate.top < b.bottom &&
             candidate.bottom > b.top,
         );
-      if ((highlighted || label.kind === "floor") && collides(bounds)) {
+      if (contextMode === "buildings" && label.kind === "building") {
+        for (const [cx, cy] of roofLabelPositions(
+          [x, y],
+          w,
+          h,
+          size.width,
+          size.height,
+          camera.zoom,
+        )) {
+          const candidate = boxAt(cx, cy);
+          if (collides(candidate)) continue;
+          labelX = cx;
+          labelY = cy;
+          bounds = candidate;
+          break;
+        }
+      }
+      if (
+        (highlighted ||
+          label.kind === "floor" ||
+          (filterExits && label.kind === "exit")) &&
+        collides(bounds)
+      ) {
         for (const [dx, dy] of [
           [0, -24],
           [0, 24],
@@ -506,6 +590,8 @@ function ArchitecturalScene(props: SceneProps) {
         const dx = labelX - x,
           dy = labelY - y;
         label.leader.style.display = !hide && (dx || dy) ? "block" : "none";
+        label.leader.style.background =
+          contextMode === "buildings" && !highlighted ? "#82675d" : "#248c91";
         label.leader.style.width = `${Math.hypot(dx, dy)}px`;
         label.leader.style.transform = `translate(${x}px,${y}px) rotate(${Math.atan2(dy, dx)}rad)`;
       }
@@ -527,7 +613,7 @@ function ArchitecturalScene(props: SceneProps) {
 
   return (
     <>
-      <ambientLight intensity={0.8} />
+      <ambientLight intensity={districtView ? 1.15 : 0.8} />
       <hemisphereLight args={["#fff9ec", "#bec6ce", 0.75]} />
       <directionalLight
         position={[-110, 240, 170]}

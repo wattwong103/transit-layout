@@ -8,7 +8,10 @@
     "start": "next start",
     "preview": "node scripts/serve-preview.mjs",
     "lint": "next lint",
-    "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests/route-display.test.js .test-dist/tests/explorer.test.js"
+    "test:routes": "tsc -p tsconfig.test.json && node --test tests/mapped-walks.test.mjs",
+    "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests/route-display.test.js .test-dist/tests/explorer.test.js tests/mobility.test.mjs tests/passage.test.mjs",
+    "prebuild": "node scripts/prepare-shibuya.mjs && node scripts/prepare-mobility.mjs && node scripts/prepare-passage.mjs",
+    "predev": "npm run prebuild"
   },
   "dependencies": {
     "@react-three/fiber": "^8.18.0",
@@ -26,6 +29,7 @@
     "@types/react-dom": "^18.3.0",
     "@types/three": "^0.186.0",
     "autoprefixer": "^10.4.0",
+    "draco3dgltf": "1.5.9",
     "eslint": "^8.0.0",
     "eslint-config-next": "^14.2.0",
     "postcss": "^8.4.0",

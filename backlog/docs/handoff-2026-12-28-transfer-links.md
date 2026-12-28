@@ -1,0 +1,16 @@
+# Transfer links and fare gates · 2026-12-28
+
+PR #4 on `chore/exterior-envelopes` now preserves local and interstation trips in a URL fragment. Copy link uses public record IDs, references, types, district and the stair preference. The explorer resolves both endpoints against the current map. Reclassification, renumbering and missing records prompt a new search.
+
+For Shibuya, try Platform 3 (Toyoko / Fukutoshin) to bay 51. Leave Continuous walks only off. The two previews run to opposite sides of the same gate. Mapped distances are 158 m to the gate and 419 m from it. The map leaves 12 m from the platform reference and 9 m at the bay unconnected. A platform marker can be far from the stairs. Switching the active side also changes the camera and the path shown by Trace walk. Avoiding stairs eliminated this example.
+
+- The compiler resolves single-level stairs from the two shared footpath nodes only when each has a single explicitly mapped floor, one matches the stair tag and their order agrees with the incline. Version 8 updates 10 Shibuya stair segments, 9 in Tokyo and 14 in Shinjuku in the December 27 snapshot. A gate requires two distinct graph indices at the same coordinates and level. The legs never splice through the barrier.
+- `npm test` passed 74, `npm run test:routes` passed 8, lint and type checks passed, and the build produced four pages with 105 kB initial JS. The 31,259 continuous walks out of 59,367 exit pairs exclude gate changes. Across both stair settings, 162 Shibuya and 330 Shinjuku exit suggestions matched their two forward legs and endpoint gaps. Tokyo had none.
+- A clean install built from public sources. After the stair change the second build reused the clean PLATEAU assets and fetched new OSM responses. All ten mobility, street, underground and west passage files matched the main worktree outputs byte for byte. The earlier Hachiko to 51 check remains 203 m plus 9 m.
+- All 967 source records round-tripped in a local URL check. React component checks with the served datasets and simulated clipboard, browser history and WebGL exercised A8 to 5, B11 in Tokyo to A1 in Shinjuku, reversal, stale number recovery, and switching and tracing the two sides of the gate. Chrome was unavailable for these newer checks. Mobile terminal layouts were checked in Chrome earlier.
+- Blender 5.3.1 regenerated and reopened three district scenes. Two local schematic studies of the Shibuya walk were rendered from the same route indices and reopened with their editable district collections. These local studies are separate from the website, which computes the paths from the map.
+- **High** — Independent Claude Code review awaits sign-in. Maintainer approval and merge are required to publish. The live site has the previous homepage.
+- **Medium** — Verify the link, clipboard and fare-gate controls in a browser and on a physical phone. Check gates, floor transitions and service changes on site. No fare authorization, accessible route, or current operating status is inferred. Bus or terminal records without an exit walk remain 8 / 20 / 16. Station-wide pins are for context and external directions. Use a specific exit, gate or platform for local walks.
+- **Low** — The build reports stale Browserslist data. Refresh it in dependency maintenance.
+
+DONE_WITH_CONCERNS

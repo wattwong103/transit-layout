@@ -27,3 +27,12 @@ npm-debug.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local Blender export or generated PLATEAU geometry
+/public/shibuya-2023.glb
+/public/tokyo-2023.glb
+/public/shinjuku-2023.glb
+/public/*-mobility.json
+/public/shibuya-west.glb
+/public/*-underground.glb
+/public/*-streets.glb

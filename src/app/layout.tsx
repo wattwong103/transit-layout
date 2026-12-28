@@ -2,9 +2,9 @@
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Shibuya — Station & Neighborhood",
+  title: "Station Atlas — Shibuya, Tokyo & Shinjuku",
   description:
-    "Explore Shibuya Station in a rotatable schematic model and matching floor plans, with source-linked exit connections to surrounding buildings.",
+    "Explore Shibuya, Tokyo and Shinjuku in 3D. Find platforms, exits, bus bays and walking connections on PLATEAU and GSI maps.",
 };
 export const viewport: Viewport = {
   width: "device-width",

@@ -1,7 +1,13 @@
 import * as THREE from "three";
+import { b2Interior } from "@/data/interior";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { ExplorerDataset, Point2 } from "@/types/explorer";
 import { getSpaceOpenings } from "@/lib/explorer";
+import {
+  envelopeEdges,
+  exteriorGuideHeights,
+  illustrativeFrontage,
+} from "@/lib/exterior";
 
 export type LabelRecord = {
   id: string | null;
@@ -318,22 +324,24 @@ export function buildModel(data: ExplorerDataset, separation: number): Model {
       const previous = parent;
       parent = detail;
       parent.userData.id = space.id;
-      for (const offset of [-5, 5]) {
-        box(
-          at(
-            [space.labelPosition[0] + offset, space.labelPosition[1]],
-            height + 5,
-          ),
-          0.7,
-          7,
-          0.7,
-          "#ccc9c0",
-          0,
-          1,
-          false,
-        );
+      if (space.id !== b2Interior.spaceId) {
+        for (const offset of [-5, 5]) {
+          box(
+            at(
+              [space.labelPosition[0] + offset, space.labelPosition[1]],
+              height + 5,
+            ),
+            0.7,
+            7,
+            0.7,
+            "#ccc9c0",
+            0,
+            1,
+            false,
+          );
+        }
       }
-      if (space.kind === "concourse")
+      if (space.kind === "concourse" && space.id !== b2Interior.spaceId)
         for (const offset of [-3, 0, 3]) {
           box(
             at(
@@ -349,6 +357,78 @@ export function buildModel(data: ExplorerDataset, separation: number): Model {
             false,
           );
         }
+      if (space.id === b2Interior.spaceId) {
+        // Fixtures are diagram decorations, not verified station features.
+        detail.userData.showOnFloor = space.levelId;
+        for (const position of b2Interior.columns) {
+          box(
+            at(position, height + 5.3),
+            2.1,
+            7.4,
+            2.1,
+            "#e8e7df",
+            0,
+            1,
+            false,
+          );
+          box(
+            at(position, height + 1.65),
+            2.7,
+            0.55,
+            2.7,
+            "#aebcb8",
+            0,
+            1,
+            false,
+          );
+        }
+        for (const position of b2Interior.gates) {
+          box(
+            at(position, height + 3.8),
+            1.15,
+            4.3,
+            4.4,
+            "#aebbb9",
+            0,
+            1,
+            false,
+          );
+          box(
+            at(position, height + 6.05),
+            1.25,
+            0.3,
+            4.5,
+            "#16879a",
+            0,
+            1,
+            false,
+          );
+        }
+        for (const position of b2Interior.signs) {
+          box(at(position, height + 9), 8.5, 2.6, 0.55, "#254957", 0, 1, false);
+          box(
+            at([position[0], position[1] + 0.32], height + 8.1),
+            8,
+            0.3,
+            0.12,
+            "#24a1b3",
+            0,
+            1,
+            false,
+          );
+        }
+        for (const position of b2Interior.tactile)
+          box(
+            at(position, height + 1.65),
+            6.8,
+            0.18,
+            1.55,
+            "#d9b64b",
+            0,
+            1,
+            false,
+          );
+      }
       parent = previous;
       detail.visible = false;
       details.push(detail);
@@ -477,6 +557,71 @@ export function buildModel(data: ExplorerDataset, separation: number): Model {
   for (const building of data.buildings) {
     entity(building.id, "building", []);
     slab(building.polygon, 0, building.displayHeight, building.color, [], 0.12);
+    // Display-only perimeter bands make the envelope readable at street level.
+    for (const [start, end] of envelopeEdges(building.polygon)) {
+      beam(at(start, 1.2), at(end, 1.2), 1.15, 1.15, "#78918d", 0.55);
+      // These bands and mullions describe the diagram, not surveyed facades.
+      for (const bandHeight of exteriorGuideHeights(building.displayHeight))
+        beam(
+          at(start, bandHeight),
+          at(end, bandHeight),
+          0.6,
+          0.6,
+          "#9aaea9",
+          0.48,
+        );
+      if (Math.hypot(end[0] - start[0], end[1] - start[1]) > 14) {
+        for (const fraction of [0.25, 0.5, 0.75]) {
+          const point: Point2 = [
+            start[0] + (end[0] - start[0]) * fraction,
+            start[1] + (end[1] - start[1]) * fraction,
+          ];
+          beam(
+            at(point, 1.2),
+            at(point, building.displayHeight),
+            0.45,
+            0.45,
+            "#9aaea9",
+            0.4,
+          );
+        }
+      }
+      beam(
+        at(start, building.displayHeight + 0.5),
+        at(end, building.displayHeight + 0.5),
+        0.7,
+        0.7,
+        "#78918d",
+        0.5,
+      );
+    }
+    const frontage = illustrativeFrontage(building.polygon);
+    if (frontage) {
+      const [start, end] = frontage;
+      const pointAt = (t: number): Point2 => [
+        start[0] + (end[0] - start[0]) * t,
+        start[1] + (end[1] - start[1]) * t,
+      ];
+      const top = Math.min(building.displayHeight * 0.2, 6);
+      // A generic street-level rhythm; it does not mark a real entrance.
+      beam(
+        at(pointAt(0.1), 2.7),
+        at(pointAt(0.9), 2.7),
+        0.75,
+        0.75,
+        "#6d8b86",
+        0.6,
+      );
+      for (const fraction of [0.1, 0.3, 0.5, 0.7, 0.9])
+        beam(
+          at(pointAt(fraction), 1.3),
+          at(pointAt(fraction), top),
+          0.65,
+          0.65,
+          "#6d8b86",
+          0.6,
+        );
+    }
     labels.push({
       id: building.id,
       text: building.shortName,
@@ -487,7 +632,9 @@ export function buildModel(data: ExplorerDataset, separation: number): Model {
     });
   }
   for (const exit of data.exits) {
-    entity(exit.id, "exit", [exit.levelId]);
+    entity(exit.id, "exit", [exit.levelId]).userData.streetOffset = -y(
+      exit.levelId,
+    );
     box(at(exit.position, y(exit.levelId) + 3), 4, 2.3, 4, "#eace63");
     labels.push({
       id: exit.id,
