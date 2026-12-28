@@ -1154,3 +1154,127 @@ test("find exits and buses by full-width code, name or local floor", () => {
   assert.deepEqual(filterStops(stops, "all", "ハチ公", 0), [stops[0]]);
   assert.deepEqual(filterStops(stops, "exit", "hachiko", 1), []);
 });
+
+import { defaultLayers, initialLayers, lineLayer } from "../src/lib/layers";
+import { transferLayer } from "../src/components/explorer/transferScene";
+import type {
+  Network as LayerNetwork,
+  Walk as LayerWalk,
+} from "../src/lib/mobility";
+
+test("the district starts quiet and legacy interior links add to the same scene", () => {
+  for (const kind of [
+    "walk",
+    "rail",
+    "steps",
+    "crossing",
+    "passage",
+    "wall",
+    "escalator",
+    "lift",
+  ] as const)
+    assert.equal(defaultLayers[lineLayer(kind)], false, kind);
+  assert.equal(defaultLayers.route, true);
+  assert.equal(defaultLayers.buildings, true);
+  assert.equal(initialLayers("underground").underground, true);
+  assert.equal(initialLayers("west").west, true);
+  assert.equal(initialLayers("west").buildings, true);
+  assert.equal(defaultLayers.west, false);
+});
+
+test("route, rail, stairs and paths have independent mesh batches and obey level filters", () => {
+  const net: LayerNetwork = {
+    date: "",
+    nodes: [
+      [0, 0, 0],
+      [8, 0, 0],
+      [12, 2, 1],
+    ],
+    stops: [],
+    areas: [],
+    lines: [
+      ["rail", [0, 1], 0],
+      ["walk", [0, 1], 0],
+      ["steps", [1, 2], 0],
+    ],
+  };
+  const walk = { path: [0, 1, 2] } as LayerWalk;
+  const keys = (level: number | null) =>
+    new Set(
+      transferLayer(net, level, walk).children.map((c) => c.userData.layer),
+    );
+  assert.deepEqual(keys(null), new Set(["rail", "walks", "stairs", "route"]));
+  assert.deepEqual(keys(1), new Set(["stairs", "route"]));
+});
+
+import { streetLayer } from "../src/lib/layers";
+import { facadeUV } from "../src/components/explorer/architecture";
+import * as T from "three";
+
+test("surface paint and furniture can be isolated from the street bed", () => {
+  assert.equal(streetLayer("road"), "streets");
+  assert.equal(streetLayer("sidewalk"), "streets");
+  assert.equal(streetLayer("crossing"), "paint");
+  assert.equal(streetLayer("tactile"), "paint");
+  assert.equal(streetLayer("signal"), "furniture");
+});
+test("facades follow the wall tangent, start at source ground and leave roofs unpatterned", () => {
+  const geo = new T.BufferGeometry();
+  geo.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      [0, 20, 0, 16, 20, 0, 16, 24, 0, 0, 24, 0, 16, 24, 0, 16, 24, 16],
+      3,
+    ),
+  );
+  facadeUV(geo, 20);
+  assert.deepEqual(
+    Array.from(geo.getAttribute("uv").array),
+    [0, 0, 1, 0, 1, 0.25, 0, 0, 0, 0, 0, 0],
+  );
+});
+
+test("a walking route has a fixed screen width and a continuous casing including vertical changes", () => {
+  const net: LayerNetwork = {
+    date: "",
+    nodes: [
+      [0, 0, 0],
+      [10, 0, 0],
+      [10, 0, 1],
+    ],
+    lines: [],
+    stops: [],
+    areas: [],
+  };
+  const lines = transferLayer(net, null, { path: [0, 1, 2] } as LayerWalk)
+    .children as T.Mesh[];
+  assert.equal(lines.length, 2);
+  assert.deepEqual(
+    lines.map((l) => l.geometry.getAttribute("instanceStart")?.count),
+    [2, 2],
+  );
+  assert.deepEqual(
+    lines.map(
+      (l) => (l.material as T.Material & { linewidth: number }).linewidth,
+    ),
+    [8, 4],
+  );
+});
+
+import { zoomTarget } from "../src/lib/layers";
+test("Shinjuku west bays and the Shibuya west passage have distinct camera targets", () => {
+  assert.deepEqual(zoomTarget("street/west"), { street: "west" });
+  assert.deepEqual(zoomTarget("west"), { kind: "west", id: undefined });
+  assert.deepEqual(zoomTarget("underground/west"), {
+    kind: "underground",
+    id: "west",
+  });
+  assert.equal(zoomTarget(""), null);
+});
+
+import { interiorShortcut } from "../src/lib/layers";
+test("Interior toggles the passage under inspection without changing unrelated layers", () => {
+  assert.equal(interiorShortcut(null), "underground");
+  assert.equal(interiorShortcut({ kind: "west" }), "west");
+  assert.equal(interiorShortcut({ kind: "underground" }), "underground");
+});

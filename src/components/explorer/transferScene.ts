@@ -1,4 +1,8 @@
 import * as T from "three";
+import { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
+import { lineLayer, type Layer } from "../../lib/layers";
 import type { Network, Point, Walk } from "../../lib/mobility";
 
 // Explode levels for readability. Only horizontal dimensions are geographic.
@@ -7,12 +11,13 @@ export function transferLayer(
   net: Network,
   level: number | null,
   walk: Walk | null,
-  street: boolean,
   selectedArea?: string,
 ) {
   const group = new T.Group();
   const batches = new Map<string, number[]>();
+  let layer: Layer = "walks";
   function vertices(color: string) {
+    color = layer + ":" + color;
     const array = batches.get(color) ?? [];
     batches.set(color, array);
     return array;
@@ -52,20 +57,21 @@ export function transferLayer(
     }
   }
   const lineStyle = {
-    walk: [2.2, "#299186", 0.3],
+    walk: [1.45, "#428c84", 0.3],
     crossing: [2.8, "#176b6e", 0.32],
     escalator: [2.6, "#89509b", 0.55],
-    passage: [1.8, "#91a5a1", 0.22],
+    passage: [1.25, "#91a5a1", 0.22],
     steps: [2.6, "#ce703d", 0.55],
     road: [6, "#d5cec3", 0.02],
-    rail: [2.3, "#596574", 0.12],
+    rail: [1.5, "#687787", 0.12],
     wall: [0.45, "#56666a", 3],
     lift: [1, "#ba6a38", 1],
   } as const;
   for (const [type, [i, j]] of net.lines) {
     const a = net.nodes[i],
       b = net.nodes[j];
-    if (street && (type !== "road" || a[2] !== 0)) continue;
+    layer = lineLayer(type);
+    if (type === "road" && a[2] !== 0) continue;
     if (
       level !== null &&
       (level < Math.min(a[2], b[2]) || level > Math.max(a[2], b[2]))
@@ -81,85 +87,113 @@ export function transferLayer(
       type === "wall" ? 3 : type === "steps" || type === "escalator" ? 0.6 : 0,
     );
   }
-  if (!street) {
-    for (const [type, points, id] of net.areas) {
-      const l = points[0][2];
-      if (level !== null && level !== l) continue;
-      const height = levelHeight * l + (type === "concourse" ? 0.18 : 0.24);
-      const color =
-        selectedArea && id === selectedArea
-          ? "#ad3e23"
-          : type === "platform" || type === "platformEdge"
-            ? "#eab75c"
-            : type === "terminal"
-              ? "#b4b9db"
-              : "#c8ded4";
-      if (type === "platformEdge") {
-        for (let i = 1; i < points.length; i++)
-          strip(points[i - 1], points[i], 2.4, color, 0.24);
-        continue;
-      }
-      const outline = points.map(([x, z]) => new T.Vector2(x, z));
-      for (const tri of T.ShapeUtils.triangulateShape(outline, [])) {
-        for (const i of tri)
-          vertices(color).push(points[i][0], height, points[i][1]);
-      }
-      if (type !== "concourse")
-        points.forEach(([x, z], i) => {
-          const [u, v] = points[(i + 1) % points.length];
-          face(
-            "#ae8854",
-            [x, height, z],
-            [u, height, v],
-            [u, height - 1.4, v],
-            [x, height - 1.4, z],
-          );
-        });
+
+  for (const [type, points, id] of net.areas) {
+    layer =
+      selectedArea && id === selectedArea
+        ? "route"
+        : type === "concourse" || type === "terminal"
+          ? "halls"
+          : "platforms";
+    const l = points[0][2];
+    if (level !== null && level !== l) continue;
+    const height = levelHeight * l + (type === "concourse" ? 0.18 : 0.24);
+    const color =
+      selectedArea && id === selectedArea
+        ? "#ad3e23"
+        : type === "platform" || type === "platformEdge"
+          ? "#eab75c"
+          : type === "terminal"
+            ? "#b4b9db"
+            : "#c8ded4";
+    if (type === "platformEdge") {
+      for (let i = 1; i < points.length; i++)
+        strip(points[i - 1], points[i], 2.4, color, 0.24);
+      continue;
     }
-    for (const s of net.stops) {
-      if (s.kind !== "gate" && s.kind !== "lift") continue;
-      if (level !== null && !s.levels.includes(level)) continue;
-      const base = level ?? Math.min(...(s.levels.length ? s.levels : [0]));
-      const h =
-        s.kind === "gate"
-          ? 1.3
-          : 3 +
-            (level === null && s.levels.length
-              ? (Math.max(...s.levels) - base) * levelHeight
-              : 0);
-      strip(
-        [s.x - 1.4, s.z, base],
-        [s.x + 1.4, s.z, base],
-        2.1,
-        s.kind === "gate" ? "#1f535b" : "#ba6a38",
-        h,
-        h,
-      );
+    const outline = points.map(([x, z]) => new T.Vector2(x, z));
+    for (const tri of T.ShapeUtils.triangulateShape(outline, [])) {
+      for (const i of tri)
+        vertices(color).push(points[i][0], height, points[i][1]);
     }
-    if (walk)
-      walk.path.slice(1).forEach((end, i) => {
-        const a = net.nodes[walk.path[i]],
-          b = net.nodes[end];
-        strip(a, b, 6, "#ffffff", 1);
-        strip(a, b, 3.6, "#c32056", 1.1);
+    if (type !== "concourse")
+      points.forEach(([x, z], i) => {
+        const [u, v] = points[(i + 1) % points.length];
+        face(
+          "#ae8854",
+          [x, height, z],
+          [u, height, v],
+          [u, height - 1.4, v],
+          [x, height - 1.4, z],
+        );
       });
   }
-  batches.forEach((xyz, color) => {
+  layer = "facilities";
+  for (const s of net.stops) {
+    if (s.kind !== "gate" && s.kind !== "lift") continue;
+    if (level !== null && !s.levels.includes(level)) continue;
+    const base = level ?? Math.min(...(s.levels.length ? s.levels : [0]));
+    const h =
+      s.kind === "gate"
+        ? 1.3
+        : 3 +
+          (level === null && s.levels.length
+            ? (Math.max(...s.levels) - base) * levelHeight
+            : 0);
+    strip(
+      [s.x - 1.4, s.z, base],
+      [s.x + 1.4, s.z, base],
+      2.1,
+      s.kind === "gate" ? "#1f535b" : "#ba6a38",
+      h,
+      h,
+    );
+  }
+  if (walk && walk.path.length > 1) {
+    const positions = walk.path.flatMap((i) => {
+      const [x, z, l] = net.nodes[i];
+      return [x, l * levelHeight + 1, z];
+    });
+    // Continuous, round-capped screen lines keep the walk visible at every
+    // zoom. Both strokes share the same points, including vertical lift legs.
+    const shape = new LineGeometry().setPositions(positions);
+    for (const [color, linewidth, order] of [
+      ["#ffffff", 8, 5],
+      ["#c32056", 4, 6],
+    ] as const) {
+      const line = new Line2(
+        shape,
+        new LineMaterial({
+          color,
+          linewidth,
+          depthTest: false,
+          depthWrite: false,
+          transparent: true,
+        }),
+      );
+      line.userData.layer = "route";
+      line.renderOrder = order;
+      group.add(line);
+    }
+  }
+  batches.forEach((xyz, key) => {
+    const [layer, color] = key.split(":");
     const geometry = new T.BufferGeometry();
     geometry.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
     const selected = color === "#ad3e23";
-    const highlight = selected || color === "#c32056" || color === "#ffffff";
+
     const mesh = new T.Mesh(
       geometry,
       new T.MeshBasicMaterial({
         color,
         side: T.DoubleSide,
-        depthTest: !highlight,
-        transparent: highlight,
+        depthTest: !selected,
+        depthWrite: !selected,
+        transparent: selected,
       }),
     );
-    if (highlight)
-      mesh.renderOrder = selected ? 4 : color === "#ffffff" ? 5 : 6;
+    mesh.userData.layer = layer;
+    if (selected) mesh.renderOrder = 4;
     group.add(mesh);
   });
   return group;

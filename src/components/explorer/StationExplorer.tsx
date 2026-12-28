@@ -8,6 +8,7 @@ import districts from "@/data/districts.json";
 import type { Endpoint } from "@/lib/mobility";
 import { readTrip } from "@/lib/trip";
 import { districtLandmarks, type Area, type Landmark } from "@/lib/shibuya";
+import type { Interior } from "../../lib/layers";
 import { undergroundHash } from "@/lib/west";
 import type {
   ContextMode,
@@ -24,11 +25,7 @@ const ShibuyaCity = dynamic(() => import("./ShibuyaCity"), {
     </div>
   ),
 });
-const WestPassage = dynamic(() => import("./WestPassage"), {
-  ssr: false,
-  loading: () => <div className="scene-loading">Opening the west passage…</div>,
-});
-type View = "city" | "3d" | "2d" | "west" | "underground";
+type View = "city" | "3d" | "2d";
 const Explorer3D = dynamic(() => import("./Explorer3D"), {
   ssr: false,
   loading: () => (
@@ -59,6 +56,8 @@ export default function StationExplorer() {
   const [origin, setOrigin] = useState<Endpoint | null>(null);
   const [arrival, setArrival] = useState<Endpoint | null>(null);
   const [initialHash, setInitialHash] = useState("");
+  const [cityKey, setCityKey] = useState(0);
+  const [initialInterior, setInitialInterior] = useState<Interior | null>(null);
   const [view, setView] = useState<View>("city");
   const [cityPlace, setCityPlace] = useState<Landmark | null>(null);
   const [contextMode, setContextMode] = useState<ContextMode>("station");
@@ -94,11 +93,12 @@ export default function StationExplorer() {
       setPanelOpen(false);
       setResetKey((v) => v + 1);
       if (hash === "#station") setView("3d");
-      if (hash === "#west-passage") setView("west");
+      setCityKey((v) => v + 1);
+      setInitialInterior(hash === "#west-passage" ? "west" : null);
       for (const id of Object.keys(districts) as Area[])
         if (hash === undergroundHash(id)) {
           setArea(id);
-          setView("underground");
+          setInitialInterior("underground");
         }
       if (hash === "#plan") {
         setView("2d");
@@ -152,7 +152,7 @@ export default function StationExplorer() {
   function switchContext(mode: ContextMode) {
     setContextMode(mode);
     setPanelOpen(false);
-    if (view === "3d")
+    if (view === "3d" && !origin && !arrival)
       window.history.replaceState(
         null,
         "",
@@ -164,25 +164,13 @@ export default function StationExplorer() {
     } else if (mode === "station" && selection.building) setSelectedId(null);
   }
   function navigate(next: View) {
-    setInitialHash("");
-    setOrigin(null);
-    setArrival(null);
     const target =
-      next === "city"
-        ? "#" + area
-        : next === "underground"
-          ? undergroundHash(area)
-          : next === "west"
-            ? "#west-passage"
-            : next === "2d"
-              ? "#plan"
-              : "#station";
-    window.history.replaceState(null, "", target);
+      next === "city" ? "#" + area : next === "2d" ? "#plan" : "#station";
+    if (!arrival && !origin) window.history.replaceState(null, "", target);
     setPanelOpen(false);
     setView(next);
   }
   function openCity(place: Landmark | null = null) {
-    if (view === "city") setResetKey((value) => value + 1);
     setCityPlace(place);
     navigate("city");
   }
@@ -195,7 +183,7 @@ export default function StationExplorer() {
   }
   function switchView(next: "3d" | "2d") {
     navigate(next);
-    if (view === "city" || view === "west" || view === "underground") {
+    if (view === "city") {
       setSelectedId(null);
       setContextMode("station");
       setActiveLevel(next === "3d" ? "all" : "B2");
@@ -237,6 +225,11 @@ export default function StationExplorer() {
             event.preventDefault();
             setSelectedId(null);
             setActiveLevel("all");
+            setOrigin(null);
+            setArrival(null);
+            setInitialHash("");
+            setInitialInterior(null);
+            setCityKey((v) => v + 1);
             openCity();
             setContextMode("station");
             setSeparation(22);
@@ -257,33 +250,15 @@ export default function StationExplorer() {
             <small>STATION & NEIGHBORHOOD</small>
           </div>
         </a>
-        <div className="view-switch" aria-label="Map view">
-          <button aria-pressed={view === "city"} onClick={() => openCity()}>
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path d="M2 5l5-3 6 3 5-3v13l-5 3-6-3-5 3zm5-3v13m6-10v13" />
-            </svg>
-            City
-          </button>
+        <div className="view-switch" aria-label="Station reference">
           {area === "shibuya" ? (
-            <>
-              {" "}
-              <button
-                aria-pressed={view === "3d"}
-                onClick={() => switchView("3d")}
-              >
-                <CubeIcon />
-                Station
-              </button>
-              <button
-                aria-pressed={view === "2d"}
-                onClick={() => switchView("2d")}
-              >
-                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                  <path d="M3 3h14v14H3zM3 9h8v8M11 3v6h6" />
-                </svg>
-                2D plan
-              </button>
-            </>
+            <button
+              aria-pressed={view !== "city"}
+              onClick={() => (view === "city" ? switchView("3d") : openCity())}
+            >
+              <CubeIcon />
+              {view === "city" ? "Floor guide" : "Close guide"}
+            </button>
           ) : (
             <a
               className="jr-plan"
@@ -307,6 +282,7 @@ export default function StationExplorer() {
           onChange={(e) => {
             const id = e.target.value as Area;
             setInitialHash("");
+            setInitialInterior(null);
             setArrival(null);
             setCityPlace(null);
             setPanelOpen(false);
@@ -329,510 +305,530 @@ export default function StationExplorer() {
           {panelOpen ? "Close" : "Explore"}
         </button>
       </header>
-      {view === "west" || view === "underground" ? (
-        <WestPassage
-          area={area}
-          key={view}
-          underground={view === "underground"}
-          other={() => navigate(view === "west" ? "underground" : "west")}
-          panelOpen={panelOpen}
-          closePanel={() => setPanelOpen(false)}
-          back={() => openCity()}
-        />
-      ) : view === "city" ? (
-        <ShibuyaCity
-          openWest={() => navigate("west")}
-          openUnderground={() => navigate("underground")}
-          key={area + resetKey}
-          area={area}
-          initialHash={initialHash}
-          origin={origin}
-          arrival={arrival}
-          setOrigin={setOrigin}
-          setArrival={setArrival}
-          reverse={() => {
-            if (!origin || !arrival) return;
-            setInitialHash("");
-            setOrigin(arrival);
-            setArrival(origin);
-            setArea(origin.area);
-            window.history.replaceState(null, "", "#" + origin.area);
-          }}
-          openPanel={() => setPanelOpen(true)}
-          initialPlace={cityPlace}
-          panelOpen={panelOpen}
-          closePanel={() => setPanelOpen(false)}
-          openStation={openStation}
-        />
-      ) : (
-        <div className="explorer-workspace">
-          <aside
-            className={`explorer-sidebar ${panelOpen ? "is-open" : ""}`}
-            aria-label="Explore station and places"
-          >
-            <div className="sidebar-intro">
-              <span className="eyebrow">SHIBUYA　 /　 STATION ATLAS</span>
-              <h1>Station guide</h1>
-              <p>
-                Select a building to find its exits, or explore the station
-                floor by floor.
-              </p>
+      <ShibuyaCity
+        initialInterior={initialInterior}
+        key={area + cityKey}
+        area={area}
+        initialHash={initialHash}
+        origin={origin}
+        arrival={arrival}
+        setOrigin={setOrigin}
+        setArrival={setArrival}
+        reverse={() => {
+          if (!origin || !arrival) return;
+          setInitialHash("");
+          setOrigin(arrival);
+          setArrival(origin);
+          setArea(origin.area);
+          window.history.replaceState(null, "", "#" + origin.area);
+        }}
+        openPanel={() => setPanelOpen(true)}
+        initialPlace={cityPlace}
+        panelOpen={view === "city" && panelOpen}
+        closePanel={() => setPanelOpen(false)}
+        openStation={openStation}
+      />
+      {view !== "city" && (
+        <section
+          className="floor-guide"
+          aria-label="Shibuya schematic floor guide"
+        >
+          <header>
+            <strong>
+              Floor guide <small>· Schematic</small>
+            </strong>
+            <div className="view-switch">
+              <button
+                aria-pressed={view === "3d"}
+                onClick={() => switchView("3d")}
+              >
+                3D
+              </button>
+              <button
+                aria-pressed={view === "2d"}
+                onClick={() => switchView("2d")}
+              >
+                2D plan
+              </button>
             </div>
-            <div className="context-control">
-              <span className="control-label">Station diagram</span>
-              <div className="context-switch" aria-label="Map context">
-                {(["station", "buildings", "both"] as ContextMode[]).map(
-                  (mode) => (
-                    <button
-                      key={mode}
-                      aria-pressed={contextMode === mode}
-                      onClick={() => switchContext(mode)}
-                    >
-                      {mode === "station"
-                        ? "Station"
-                        : mode === "buildings"
-                          ? "Buildings"
-                          : "Both"}
-                    </button>
-                  ),
-                )}
+            <button aria-label="Dismiss floor guide" onClick={() => openCity()}>
+              ×
+            </button>
+          </header>
+          <div className="explorer-workspace">
+            <aside
+              className={`explorer-sidebar ${panelOpen ? "is-open" : ""}`}
+              aria-label="Explore station and places"
+            >
+              <div className="sidebar-intro">
+                <span className="eyebrow">SHIBUYA　 /　 STATION ATLAS</span>
+                <h1>Station guide</h1>
+                <p>
+                  Select a building to find its exits, or explore the station
+                  floor by floor.
+                </p>
               </div>
-            </div>
-            {selectedId && (
-              <section
-                className="selection-card"
-                aria-label="Selection details"
-                aria-live="polite"
-              >
-                <button
-                  className="selection-close"
-                  onClick={() => select(null)}
-                  aria-label="Clear selection"
-                >
-                  ×
-                </button>
-                <span className="eyebrow">
-                  {selection.exit
-                    ? `EXIT ${selection.exit.code} · ${selection.exit.levelId}`
-                    : selection.building
-                      ? "NEIGHBORHOOD"
-                      : selection.connector
-                        ? "BETWEEN LEVELS"
-                        : `${selection.space?.levelId ?? ""} · STATION`}
-                </span>
-                <h2>
-                  {selection.exit?.name ??
-                    selection.building?.name ??
-                    selection.space?.name ??
-                    (selection.connector &&
-                      `${selection.connector.kind === "lift" ? "Lift" : selection.connector.kind === "stairs" ? "Stairs" : "Escalator"} · ${selection.connector.from.levelId} ↔ ${selection.connector.to.levelId}`)}
-                </h2>
-                {selection.connector && (
-                  <p>
-                    Illustrative connection between{" "}
-                    {selection.connector.from.levelId} and{" "}
-                    {selection.connector.to.levelId}. Its position and
-                    availability have not been verified for navigation.
-                  </p>
-                )}
-                {selection.building && <p>{selection.building.description}</p>}
-                {selection.space && (
-                  <>
-                    <p>
-                      Isolate {selection.space.levelId} to explore this part of
-                      the station.
-                    </p>
-                    <button
-                      className="text-button"
-                      onClick={() => setActiveLevel(selection.space!.levelId)}
-                    >
-                      Show {selection.space.levelId} only <span>↗</span>
-                    </button>
-                  </>
-                )}
-                {selection.connections.map((link) => (
-                  <div
-                    key={`${link.exit.id}-${link.buildingId}`}
-                    className="connection-detail"
-                  >
-                    <button
-                      className="connection-title"
-                      onClick={() =>
-                        select(
-                          selection.building ? link.exit.id : link.buildingId,
-                        )
-                      }
-                    >
-                      <span className="exit-chip">{link.exit.code}</span>
-                      <span>{link.building.shortName}</span>
-                      <span>↗</span>
-                    </button>
-                    <span className={`connection-type ${link.relationship}`}>
-                      {link.relationship === "direct"
-                        ? "Direct building connection"
-                        : "Exit toward destination"}
-                    </span>
-                    <p>{link.note}</p>
-                    <a
-                      href={link.exit.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      View source ↗
-                    </a>
-                    <small>{link.exit.sourceDate}</small>
-                    {districtLandmarks
-                      .filter((p) => p.id === link.buildingId)
-                      .map((p) => (
-                        <button
-                          key={p.id}
-                          className="text-button"
-                          onClick={() => openCity(p)}
-                        >
-                          Show {p.name} on city map ↗
-                        </button>
-                      ))}
-                  </div>
-                ))}
-                {selection.exit && selection.connections.length === 0 && (
-                  <>
-                    <p>
-                      This exit is shown in the station diagram. A building
-                      connection has not been mapped here.
-                    </p>
-                    <a
-                      href={selection.exit.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Operator diagram ↗
-                    </a>
-                  </>
-                )}
-                {selection.building && (
-                  <a
-                    className="building-source"
-                    href={selection.building.sourceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Building access source ↗
-                  </a>
-                )}
-              </section>
-            )}
-            <label className="explorer-search">
-              <SearchIcon />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Find a building or exit…"
-                aria-label="Find a building or exit"
-              />
-              {query && (
-                <button onClick={() => setQuery("")} aria-label="Clear search">
-                  ×
-                </button>
-              )}
-            </label>
-            <div className="list-tabs" aria-label="Browse places or exits">
-              <button
-                aria-pressed={listTab === "places"}
-                onClick={() => setListTab("places")}
-              >
-                Places <span>{buildings.length}</span>
-              </button>
-              <button
-                aria-pressed={listTab === "exits"}
-                onClick={() => setListTab("exits")}
-              >
-                Exits <span>{exits.length}</span>
-              </button>
-            </div>
-            <div className="place-list">
-              {listTab === "places"
-                ? buildings.map((building, index) => {
-                    const links = data.exits.flatMap((exit) =>
-                      exit.destinations
-                        .filter((link) => link.buildingId === building.id)
-                        .map((link) => ({
-                          code: exit.code,
-                          relationship: link.relationship,
-                        })),
-                    );
-                    return (
+              <div className="context-control">
+                <span className="control-label">Station diagram</span>
+                <div className="context-switch" aria-label="Map context">
+                  {(["station", "buildings", "both"] as ContextMode[]).map(
+                    (mode) => (
                       <button
-                        key={building.id}
-                        className={`place-row ${selectedId === building.id ? "selected" : ""}`}
-                        onClick={() => select(building.id)}
-                        aria-pressed={selectedId === building.id}
+                        key={mode}
+                        aria-pressed={contextMode === mode}
+                        onClick={() => switchContext(mode)}
                       >
-                        <span className="place-number">
-                          {String(index + 1).padStart(2, "0")}
-                        </span>
+                        {mode === "station"
+                          ? "Station"
+                          : mode === "buildings"
+                            ? "Buildings"
+                            : "Both"}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </div>
+              {selectedId && (
+                <section
+                  className="selection-card"
+                  aria-label="Selection details"
+                  aria-live="polite"
+                >
+                  <button
+                    className="selection-close"
+                    onClick={() => select(null)}
+                    aria-label="Clear selection"
+                  >
+                    ×
+                  </button>
+                  <span className="eyebrow">
+                    {selection.exit
+                      ? `EXIT ${selection.exit.code} · ${selection.exit.levelId}`
+                      : selection.building
+                        ? "NEIGHBORHOOD"
+                        : selection.connector
+                          ? "BETWEEN LEVELS"
+                          : `${selection.space?.levelId ?? ""} · STATION`}
+                  </span>
+                  <h2>
+                    {selection.exit?.name ??
+                      selection.building?.name ??
+                      selection.space?.name ??
+                      (selection.connector &&
+                        `${selection.connector.kind === "lift" ? "Lift" : selection.connector.kind === "stairs" ? "Stairs" : "Escalator"} · ${selection.connector.from.levelId} ↔ ${selection.connector.to.levelId}`)}
+                  </h2>
+                  {selection.connector && (
+                    <p>
+                      Illustrative connection between{" "}
+                      {selection.connector.from.levelId} and{" "}
+                      {selection.connector.to.levelId}. Its position and
+                      availability have not been verified for navigation.
+                    </p>
+                  )}
+                  {selection.building && (
+                    <p>{selection.building.description}</p>
+                  )}
+                  {selection.space && (
+                    <>
+                      <p>
+                        Isolate {selection.space.levelId} to explore this part
+                        of the station.
+                      </p>
+                      <button
+                        className="text-button"
+                        onClick={() => setActiveLevel(selection.space!.levelId)}
+                      >
+                        Show {selection.space.levelId} only <span>↗</span>
+                      </button>
+                    </>
+                  )}
+                  {selection.connections.map((link) => (
+                    <div
+                      key={`${link.exit.id}-${link.buildingId}`}
+                      className="connection-detail"
+                    >
+                      <button
+                        className="connection-title"
+                        onClick={() =>
+                          select(
+                            selection.building ? link.exit.id : link.buildingId,
+                          )
+                        }
+                      >
+                        <span className="exit-chip">{link.exit.code}</span>
+                        <span>{link.building.shortName}</span>
+                        <span>↗</span>
+                      </button>
+                      <span className={`connection-type ${link.relationship}`}>
+                        {link.relationship === "direct"
+                          ? "Direct building connection"
+                          : "Exit toward destination"}
+                      </span>
+                      <p>{link.note}</p>
+                      <a
+                        href={link.exit.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View source ↗
+                      </a>
+                      <small>{link.exit.sourceDate}</small>
+                      {districtLandmarks
+                        .filter((p) => p.id === link.buildingId)
+                        .map((p) => (
+                          <button
+                            key={p.id}
+                            className="text-button"
+                            onClick={() => openCity(p)}
+                          >
+                            Show {p.name} on city map ↗
+                          </button>
+                        ))}
+                    </div>
+                  ))}
+                  {selection.exit && selection.connections.length === 0 && (
+                    <>
+                      <p>
+                        This exit is shown in the station diagram. A building
+                        connection has not been mapped here.
+                      </p>
+                      <a
+                        href={selection.exit.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Operator diagram ↗
+                      </a>
+                    </>
+                  )}
+                  {selection.building && (
+                    <a
+                      className="building-source"
+                      href={selection.building.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Building access source ↗
+                    </a>
+                  )}
+                </section>
+              )}
+              <label className="explorer-search">
+                <SearchIcon />
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Find a building or exit…"
+                  aria-label="Find a building or exit"
+                />
+                {query && (
+                  <button
+                    onClick={() => setQuery("")}
+                    aria-label="Clear search"
+                  >
+                    ×
+                  </button>
+                )}
+              </label>
+              <div className="list-tabs" aria-label="Browse places or exits">
+                <button
+                  aria-pressed={listTab === "places"}
+                  onClick={() => setListTab("places")}
+                >
+                  Places <span>{buildings.length}</span>
+                </button>
+                <button
+                  aria-pressed={listTab === "exits"}
+                  onClick={() => setListTab("exits")}
+                >
+                  Exits <span>{exits.length}</span>
+                </button>
+              </div>
+              <div className="place-list">
+                {listTab === "places"
+                  ? buildings.map((building, index) => {
+                      const links = data.exits.flatMap((exit) =>
+                        exit.destinations
+                          .filter((link) => link.buildingId === building.id)
+                          .map((link) => ({
+                            code: exit.code,
+                            relationship: link.relationship,
+                          })),
+                      );
+                      return (
+                        <button
+                          key={building.id}
+                          className={`place-row ${selectedId === building.id ? "selected" : ""}`}
+                          onClick={() => select(building.id)}
+                          aria-pressed={selectedId === building.id}
+                        >
+                          <span className="place-number">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
+                          <span className="place-info">
+                            <strong>{building.shortName}</strong>
+                            <small>
+                              {links
+                                .map(
+                                  (link) =>
+                                    `${link.code} · ${link.relationship === "direct" ? "direct connection" : "toward building"}`,
+                                )
+                                .join(", ")}
+                            </small>
+                          </span>
+                          <span className="row-arrow">↗</span>
+                        </button>
+                      );
+                    })
+                  : exits.map((exit) => (
+                      <button
+                        key={exit.id}
+                        className={`place-row ${selectedId === exit.id ? "selected" : ""}`}
+                        onClick={() => select(exit.id)}
+                        aria-pressed={selectedId === exit.id}
+                      >
+                        <span className="exit-chip">{exit.code}</span>
                         <span className="place-info">
-                          <strong>{building.shortName}</strong>
+                          <strong>{exit.name}</strong>
                           <small>
-                            {links
-                              .map(
-                                (link) =>
-                                  `${link.code} · ${link.relationship === "direct" ? "direct connection" : "toward building"}`,
-                              )
-                              .join(", ")}
+                            {exit.levelId} ·{" "}
+                            {exit.destinations.length
+                              ? "Destination mapped"
+                              : "Exit location"}
                           </small>
                         </span>
                         <span className="row-arrow">↗</span>
                       </button>
-                    );
-                  })
-                : exits.map((exit) => (
-                    <button
-                      key={exit.id}
-                      className={`place-row ${selectedId === exit.id ? "selected" : ""}`}
-                      onClick={() => select(exit.id)}
-                      aria-pressed={selectedId === exit.id}
-                    >
-                      <span className="exit-chip">{exit.code}</span>
-                      <span className="place-info">
-                        <strong>{exit.name}</strong>
-                        <small>
-                          {exit.levelId} ·{" "}
-                          {exit.destinations.length
-                            ? "Destination mapped"
-                            : "Exit location"}
-                        </small>
-                      </span>
-                      <span className="row-arrow">↗</span>
-                    </button>
-                  ))}
-              {(listTab === "places" ? buildings : exits).length === 0 && (
-                <p className="empty-results">
-                  No {listTab} match “{query}”. Try the{" "}
-                  {listTab === "places" ? "Exits" : "Places"} tab.
+                    ))}
+                {(listTab === "places" ? buildings : exits).length === 0 && (
+                  <p className="empty-results">
+                    No {listTab} match “{query}”. Try the{" "}
+                    {listTab === "places" ? "Exits" : "Places"} tab.
+                  </p>
+                )}
+              </div>
+              <details className="map-notes">
+                <summary>
+                  About this diagram <span>↗</span>
+                </summary>
+                <p>
+                  Station shapes, stairs, building envelopes and spacing are
+                  illustrative. Streets, trees, roof gardens and façades form a
+                  design study. Use the linked sources to check entrances and
+                  routes.
                 </p>
-              )}
-            </div>
-            <details className="map-notes">
-              <summary>
-                About this diagram <span>↗</span>
-              </summary>
-              <p>
-                Station shapes, stairs, building envelopes and spacing are
-                illustrative. Streets, trees, roof gardens and façades form a
-                design study. Use the linked sources to check entrances and
-                routes.
-              </p>
-              <p>
-                Exit destinations are linked to operator and building sources.
-                Lines show associations, not turn-by-turn paths. Building
-                interiors, accessible routes and current closures are not
-                mapped.
-              </p>
-              <p>
-                Visual reference: station illustration dated November 2025.
-                Source dates are shown with each connection.
-              </p>
-            </details>
-          </aside>
-          <section
-            className={districtView ? "map-stage district-view" : "map-stage"}
-            aria-label="Interactive Shibuya map"
-          >
-            <div className="map-heading">
-              <span className="eyebrow">
-                {districtView
-                  ? "02　 /　 EXIT DIAGRAM"
-                  : view === "3d"
-                    ? "01　 /　 STATION MODEL"
-                    : "03　 /　 FLOOR PLAN"}
-              </span>
-              <h2>
-                {activeLevel === "all"
-                  ? contextMode === "buildings"
-                    ? "Around Shibuya Station"
-                    : "Shibuya Station"
-                  : `${activeLevel} · ${level?.description}`}
-              </h2>
-              <p>
-                {contextMode === "station"
-                  ? "Platforms, passages & vertical connections"
-                  : contextMode === "buildings"
-                    ? districtView
-                      ? "Schematic view · Zoom in for exits"
-                      : "Surrounding buildings & station exits"
-                    : "Station & neighborhood connections"}
-              </p>
-            </div>
-            {selectedId && (
-              <button
-                className="mobile-selection"
-                onClick={() => setPanelOpen(true)}
-              >
-                {selection.exit
-                  ? `${selection.exit.code} · ${selection.exit.name}`
-                  : (selection.building?.shortName ??
-                    selection.space?.name ??
-                    selection.connector?.kind)}
-                <span>Details ↗</span>
-              </button>
-            )}
-            {view === "3d" ? (
-              <Explorer3D {...viewProps} />
-            ) : (
-              <Explorer2D {...viewProps} />
-            )}
-            <div className="map-top-actions">
-              <button
-                className="reset-view"
-                onClick={() => {
-                  setResetKey((value) => value + 1);
-                  if (view === "3d") {
-                    setActiveLevel("all");
-                    setSeparation(22);
-                  }
-                }}
-              >
-                <span>⟲</span>
-                {view === "3d" ? "Reference view" : "Reset plan"}
-              </button>
-            </div>
-            <div className="floor-rail" aria-label="Floor filter">
-              <span>LEVEL</span>
-              {view === "3d" && (
+                <p>
+                  Exit destinations are linked to operator and building sources.
+                  Lines show associations, not turn-by-turn paths. Building
+                  interiors, accessible routes and current closures are not
+                  mapped.
+                </p>
+                <p>
+                  Visual reference: station illustration dated November 2025.
+                  Source dates are shown with each connection.
+                </p>
+              </details>
+            </aside>
+            <section
+              className={districtView ? "map-stage district-view" : "map-stage"}
+              aria-label="Interactive Shibuya map"
+            >
+              <div className="map-heading">
+                <span className="eyebrow">
+                  {districtView
+                    ? "02　 /　 EXIT DIAGRAM"
+                    : view === "3d"
+                      ? "01　 /　 STATION MODEL"
+                      : "03　 /　 FLOOR PLAN"}
+                </span>
+                <h2>
+                  {activeLevel === "all"
+                    ? contextMode === "buildings"
+                      ? "Around Shibuya Station"
+                      : "Shibuya Station"
+                    : `${activeLevel} · ${level?.description}`}
+                </h2>
+                <p>
+                  {contextMode === "station"
+                    ? "Platforms, passages & vertical connections"
+                    : contextMode === "buildings"
+                      ? districtView
+                        ? "Schematic view · Zoom in for exits"
+                        : "Surrounding buildings & station exits"
+                      : "Station & neighborhood connections"}
+                </p>
+              </div>
+              {selectedId && (
                 <button
-                  aria-pressed={activeLevel === "all"}
-                  onClick={() => setActiveLevel("all")}
+                  className="mobile-selection"
+                  onClick={() => setPanelOpen(true)}
                 >
-                  All
+                  {selection.exit
+                    ? `${selection.exit.code} · ${selection.exit.name}`
+                    : (selection.building?.shortName ??
+                      selection.space?.name ??
+                      selection.connector?.kind)}
+                  <span>Details ↗</span>
                 </button>
               )}
-              {data.levels
-                .filter(
-                  (item) =>
-                    !districtView ||
-                    data.exits.some((exit) => exit.levelId === item.id),
-                )
-                .map((item) => (
-                  <button
-                    key={item.id}
-                    title={item.description}
-                    aria-label={`Show ${item.label}`}
-                    aria-pressed={activeLevel === item.id}
-                    onClick={() => setActiveLevel(item.id)}
-                    className={item.id === "1F" ? "ground-floor" : ""}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-            </div>
-            <div className="map-bottom-controls">
-              <div className="scene-options">
+              {view === "3d" ? (
+                <Explorer3D {...viewProps} />
+              ) : (
+                <Explorer2D {...viewProps} />
+              )}
+              <div className="map-top-actions">
+                <button
+                  className="reset-view"
+                  onClick={() => {
+                    setResetKey((value) => value + 1);
+                    if (view === "3d") {
+                      setActiveLevel("all");
+                      setSeparation(22);
+                    }
+                  }}
+                >
+                  <span>⟲</span>
+                  {view === "3d" ? "Reference view" : "Reset plan"}
+                </button>
+              </div>
+              <div className="floor-rail" aria-label="Floor filter">
+                <span>LEVEL</span>
                 {view === "3d" && (
                   <button
-                    className="district-toggle"
-                    onClick={() =>
-                      districtView ? switchContext("station") : openCity()
-                    }
+                    aria-pressed={activeLevel === "all"}
+                    onClick={() => setActiveLevel("all")}
                   >
-                    {districtView ? "Inside station" : "City map"}
+                    All
                   </button>
                 )}
-                {view === "3d" && !districtView && (
-                  <label className="separation-control">
-                    <span>Level spacing</span>
-                    <input
-                      aria-label="Level spacing"
-                      type="range"
-                      min="10"
-                      max="34"
-                      value={separation}
-                      onChange={(event) =>
-                        setSeparation(Number(event.target.value))
+                {data.levels
+                  .filter(
+                    (item) =>
+                      !districtView ||
+                      data.exits.some((exit) => exit.levelId === item.id),
+                  )
+                  .map((item) => (
+                    <button
+                      key={item.id}
+                      title={item.description}
+                      aria-label={`Show ${item.label}`}
+                      aria-pressed={activeLevel === item.id}
+                      onClick={() => setActiveLevel(item.id)}
+                      className={item.id === "1F" ? "ground-floor" : ""}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+              </div>
+              <div className="map-bottom-controls">
+                <div className="scene-options">
+                  {view === "3d" && (
+                    <button
+                      className="district-toggle"
+                      onClick={() =>
+                        districtView ? switchContext("station") : openCity()
                       }
+                    >
+                      {districtView ? "Inside station" : "City map"}
+                    </button>
+                  )}
+                  {view === "3d" && !districtView && (
+                    <label className="separation-control">
+                      <span>Level spacing</span>
+                      <input
+                        aria-label="Level spacing"
+                        type="range"
+                        min="10"
+                        max="34"
+                        value={separation}
+                        onChange={(event) =>
+                          setSeparation(Number(event.target.value))
+                        }
+                      />
+                      <span className="spacing-symbol">↕</span>
+                    </label>
+                  )}
+                  <label className="labels-control">
+                    <input
+                      type="checkbox"
+                      checked={showLabels}
+                      onChange={(event) => setShowLabels(event.target.checked)}
                     />
-                    <span className="spacing-symbol">↕</span>
+                    <span>Labels</span>
                   </label>
-                )}
-                <label className="labels-control">
-                  <input
-                    type="checkbox"
-                    checked={showLabels}
-                    onChange={(event) => setShowLabels(event.target.checked)}
-                  />
-                  <span>Labels</span>
-                </label>
+                </div>
+                <div className="map-legend">
+                  {districtView ? (
+                    <>
+                      <span>
+                        <i className="legend-garden" />
+                        Roof garden
+                      </span>
+                      <span>
+                        <i className="legend-pv" />
+                        Solar panels
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        <i className="legend-platform" />
+                        Platform
+                      </span>
+                      <span>
+                        <i className="legend-lift" />
+                        Lift
+                      </span>
+                    </>
+                  )}
+                  <span>
+                    <i className="legend-exit" />
+                    Exit
+                  </span>
+                  {contextMode !== "station" && (
+                    <>
+                      <span>
+                        <i className="legend-direct" />
+                        Direct
+                      </span>
+                      <span>
+                        <i className="legend-toward" />
+                        Toward
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
-              <div className="map-legend">
-                {districtView ? (
-                  <>
-                    <span>
-                      <i className="legend-garden" />
-                      Roof garden
-                    </span>
-                    <span>
-                      <i className="legend-pv" />
-                      Solar panels
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span>
-                      <i className="legend-platform" />
-                      Platform
-                    </span>
-                    <span>
-                      <i className="legend-lift" />
-                      Lift
-                    </span>
-                  </>
-                )}
+              <div className="map-orientation" aria-hidden="true">
+                <svg viewBox="0 0 28 36">
+                  <path d="M14 12 8 28l6-4 6 4Z" fill="#263f44" />
+                  <text
+                    x="14"
+                    y="8"
+                    textAnchor="middle"
+                    fontSize="8"
+                    fill="#263f44"
+                  >
+                    {view === "2d" ? "N" : "3D"}
+                  </text>
+                </svg>
+              </div>
+              <div className="map-footer">
                 <span>
-                  <i className="legend-exit" />
-                  Exit
+                  <i />
+                  {districtView
+                    ? "Concept model · Schematic exit locations"
+                    : "Schematic geometry · source-linked destinations"}
                 </span>
-                {contextMode !== "station" && (
-                  <>
-                    <span>
-                      <i className="legend-direct" />
-                      Direct
-                    </span>
-                    <span>
-                      <i className="legend-toward" />
-                      Toward
-                    </span>
-                  </>
-                )}
+                <span>
+                  {view === "3d"
+                    ? "Drag to orbit · scroll to zoom · right-drag to pan"
+                    : "Drag to pan · scroll to zoom"}
+                </span>
               </div>
-            </div>
-            <div className="map-orientation" aria-hidden="true">
-              <svg viewBox="0 0 28 36">
-                <path d="M14 12 8 28l6-4 6 4Z" fill="#263f44" />
-                <text
-                  x="14"
-                  y="8"
-                  textAnchor="middle"
-                  fontSize="8"
-                  fill="#263f44"
-                >
-                  {view === "2d" ? "N" : "3D"}
-                </text>
-              </svg>
-            </div>
-            <div className="map-footer">
-              <span>
-                <i />
-                {districtView
-                  ? "Concept model · Schematic exit locations"
-                  : "Schematic geometry · source-linked destinations"}
-              </span>
-              <span>
-                {view === "3d"
-                  ? "Drag to orbit · scroll to zoom · right-drag to pan"
-                  : "Drag to pan · scroll to zoom"}
-              </span>
-            </div>
-          </section>
-        </div>
+            </section>
+          </div>
+        </section>
       )}
     </main>
   );

@@ -18,7 +18,24 @@ import { networkFrame, type Point } from "../../lib/mobility";
 import { streetLabel, type StreetView } from "../../lib/streets";
 import { bayCamera } from "../../lib/boarding";
 
-export type CityMode = "3d" | "top" | "map" | "transfer";
+import {
+  streetLayer,
+  defaultLayers,
+  type Interior,
+  type Layers,
+  type Layer,
+} from "../../lib/layers";
+import { undergroundViews, concourseFocus } from "../../lib/west";
+import {
+  facadeUV,
+  glazing,
+  prepareInterior,
+  styleInterior,
+  type InteriorModel,
+} from "./architecture";
+
+export type CityMode = "3d" | "top";
+export type InsideFocus = { kind: Interior; id?: string };
 export type CityStatus = "loading" | "ready" | "error";
 
 export function dispose(root: T.Object3D) {
@@ -65,8 +82,14 @@ function batchDistrict(source: T.Group, area: Area) {
         ? o.geometry.toNonIndexed()
         : o.geometry.clone();
       geometry.applyMatrix4(o.matrixWorld);
+      facadeUV(geometry, building.userData.z0 ?? 0);
       if (place) {
         const part = new T.Mesh(geometry, o.material.clone());
+        // Muted copper cladding and sage roof on the landmark envelopes.
+        if (part.material.color.getHexString() === "b86550")
+          part.material.color.set("#ce9070");
+        if (part.material.color.getHexString() === "a6ba75")
+          part.material.color.set("#a5b89d");
         part.userData.place = place;
         city.add(part);
       } else {
@@ -98,6 +121,8 @@ export function mountCity(
   onMap: (s: CityStatus) => void,
   onSelect: (place: Landmark) => void,
   onStreets: (s: CityStatus) => void,
+  onInterior: (kind: Interior, status: CityStatus) => void,
+  onFocus: (value: InsideFocus) => void,
 ) {
   const renderer = new T.WebGLRenderer({ antialias: true, canvas });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
@@ -106,12 +131,23 @@ export function mountCity(
   const streetCut = [new T.Plane(new T.Vector3(0, -1, 0), 0)];
   const scene = new T.Scene();
   const background = new T.Scene();
+  // Draw independent height references in separate passes with one camera.
+  const inside = new T.Scene();
+  const transfers = new T.Scene();
+  const interiors = new Map<Interior, InteriorModel>();
+  const requested = new Set<Interior>();
+  let insideFocus: InsideFocus | null = null;
+  let layers: Layers = defaultLayers;
+  const glass = glazing();
+  const interiorLight = new T.DirectionalLight("#fff8ed", 2.05);
+  interiorLight.position.set(-60, 108, 65);
+  inside.add(interiorLight, new T.HemisphereLight("#ffffff", "#cfdbd9", 1.7));
   renderer.setClearColor("#f7f6f2");
   renderer.autoClear = false;
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 6000);
   const controls = new OrbitControls(camera, canvas);
   controls.minZoom = 0.65;
-  controls.maxZoom = 24;
+  controls.maxZoom = 85;
   controls.maxPolarAngle = 1.43;
   controls.minPolarAngle = 0.0001;
   controls.screenSpacePanning = false;
@@ -130,6 +166,11 @@ export function mountCity(
   light.shadow.camera.updateProjectionMatrix();
   const resolution = canvas.clientWidth < 600 ? 1024 : 2048;
   light.shadow.mapSize.set(resolution, resolution);
+  inside.add(interiorLight.target);
+  interiorLight.shadow.mapSize.set(resolution, resolution);
+  interiorLight.shadow.normalBias = 0.06;
+  interiorLight.shadow.bias = -0.00015;
+  interiorLight.shadow.camera.far = 1700;
   light.shadow.normalBias = 0.42;
   light.shadow.bias = -0.00018;
 
@@ -143,7 +184,7 @@ export function mountCity(
   let network: T.Group | undefined;
   let roads: T.Group | undefined;
   let streetView: StreetView | null = null;
-  let roadFallback = false;
+
   let section: T.Group | undefined;
   let markers: HTMLElement[] = [];
   let route: Point[] = [];
@@ -196,6 +237,7 @@ export function mountCity(
       label.style.left = x + "px";
       label.style.top = y + "px";
     }
+    return used;
   }
   let frame = 0,
     closed = false;
@@ -204,11 +246,19 @@ export function mountCity(
     frame = requestAnimationFrame(() => {
       frame = 0;
       renderer.clear();
-      renderer.render(background, camera);
+      if (layers.map) renderer.render(background, camera);
       renderer.clearDepth();
       renderer.render(scene, camera);
-      positionMarkers();
-      const placed: NonNullable<ReturnType<typeof cityLabelPosition>>[] = [];
+      renderer.clearDepth();
+      renderer.render(inside, camera);
+      renderer.clearDepth();
+      renderer.render(transfers, camera);
+      const placed = positionMarkers().map(({ x, y, w }) => ({
+        x,
+        y: y + 13,
+        w,
+        h: 26,
+      }));
       const ordered = selected
         ? [...labels].sort(
             (a, b) =>
@@ -218,7 +268,7 @@ export function mountCity(
         : labels;
       for (const label of ordered) {
         const point = model?.anchors.get(label.dataset.landmark!);
-        if (!point || streetView || mode === "map" || mode === "transfer") {
+        if (!point || streetView || !layers.landmarks) {
           label.hidden = true;
           continue;
         }
@@ -232,6 +282,7 @@ export function mountCity(
           label.offsetHeight,
           canvas.clientWidth,
           placed,
+          canvas.clientHeight,
         );
         if (!pin) {
           label.hidden = true;
@@ -253,7 +304,8 @@ export function mountCity(
     camera.right = -camera.left;
     camera.top = (h * units) / 2;
     camera.bottom = -camera.top;
-    if (bayLayout) return show(mode, selected);
+    if (focus || insideFocus || streetView)
+      return show(mode, selected, streetView, insideFocus);
     camera.updateProjectionMatrix();
     draw();
   }
@@ -306,24 +358,56 @@ export function mountCity(
   scene.add(shadow);
 
   function style() {
-    const cutaway = mode === "map" || mode === "transfer";
-    if (roads) roads.visible = !cutaway;
-    if (network) network.visible = !roadFallback || !roads;
+    const cutaway = layers.underground || layers.west || layers.shell;
+    const quiet = !streetView && (cutaway || !!focus);
+    const paper = new T.Color("#f6f5ef");
+    if (roads)
+      for (const mesh of roads.children) {
+        mesh.visible = layers[streetLayer(mesh.userData.type)];
+        if (mesh instanceof T.Mesh)
+          mesh.material.color
+            .copy(mesh.userData.tint)
+            .lerp(paper, quiet ? (cutaway ? 0.76 : 0.48) : 0);
+      }
+    interiorLight.castShadow = cutaway && layers.shadows && mode === "3d";
+    if (interiorLight.castShadow) {
+      const extent =
+        insideFocus?.kind === "west" ? 72 : insideFocus?.id ? 170 : 520;
+      const cam = interiorLight.shadow.camera;
+      Object.assign(cam, {
+        left: -extent,
+        right: extent,
+        top: extent,
+        bottom: -extent,
+      });
+      cam.updateProjectionMatrix();
+      interiorLight.target.position.copy(controls.target);
+      interiorLight.position.set(-240, 650, 280).add(controls.target);
+    }
+    if (network)
+      for (const child of network.children) {
+        const key = child.userData.layer as Layer;
+        child.visible = layers[key] && (key !== "streets" || !roads);
+      }
+    if (section) section.visible = layers.route;
+    interiors.forEach((model) => styleInterior(model, layers));
     for (const mat of mapMaterials)
-      mat.opacity =
-        mode === "map"
-          ? 0.72
-          : mode === "transfer"
-            ? 0.18
-            : mode === "top"
-              ? 0.65
-              : 0.32;
-    shadow.visible = mode === "3d" && !streetView && opacity > 0.95;
+      mat.opacity = cutaway ? 0.09 : mode === "top" ? 0.52 : 0.19;
+    shadow.visible =
+      layers.shadows &&
+      layers.buildings &&
+      mode === "3d" &&
+      !streetView &&
+      opacity > 0.95;
     if (model) {
-      model.city.visible = !cutaway;
+      model.city.visible = layers.buildings;
       for (const part of model.city.children) {
         const m = (part as T.Mesh).material as T.MeshStandardMaterial;
         m.side = T.DoubleSide;
+        if (!!m.map !== layers.facades) {
+          m.map = layers.facades ? glass : null;
+          m.needsUpdate = true;
+        }
         m.clippingPlanes = streetView ? streetCut : null;
         m.transparent = opacity < 1;
         m.opacity = opacity;
@@ -340,11 +424,13 @@ export function mountCity(
     next: CityMode,
     place: Landmark | null,
     street: StreetView | null = null,
+    target: InsideFocus | null = null,
   ) {
+    insideFocus = target;
     streetView = street;
     mode = next;
     selected = place;
-    const plan = mode === "top" || mode === "map";
+    const plan = mode === "top";
     controls.enableRotate = !plan;
     const point = place && model?.anchors.get(place.id);
     controls.target.set(0, plan ? 0 : 18, 0);
@@ -363,7 +449,7 @@ export function mountCity(
     camera.position
       .set(plan ? 0 : -390, plan ? 1400 : 1022, plan ? 0.18 : 990)
       .add(controls.target);
-    camera.zoom = point ? 2.2 : mode === "transfer" ? 1.44 : 1;
+    camera.zoom = point ? 2.2 : 1.04;
     if (bounds) {
       const dist = plan
         ? bounds.span
@@ -400,6 +486,39 @@ export function mountCity(
         (2 * Math.min(camera.right, camera.top)) / street.span,
       );
     }
+    const interior = target && interiors.get(target.kind);
+    if (target && interior) {
+      const region =
+        target.kind === "underground" &&
+        undergroundViews[area].find((v) => v.id === target.id);
+      const bounds =
+        (target.id && interior.regions.get(target.id)) || interior.bounds;
+      bounds.getCenter(controls.target);
+      if (region) {
+        controls.target.x = region.x;
+        controls.target.z = region.z;
+      }
+      camera.position
+        .set(
+          plan ? 0 : -260,
+          plan ? 1400 : 990,
+          plan ? 0.18 : target.kind === "west" ? 980 : 670,
+        )
+        .add(controls.target);
+      camera.lookAt(controls.target);
+      camera.updateMatrixWorld();
+      const size = bounds
+        .clone()
+        .applyMatrix4(camera.matrixWorldInverse)
+        .getSize(new T.Vector3());
+      camera.zoom = Math.min(
+        controls.maxZoom,
+        region
+          ? (1.7 * Math.min(camera.right, camera.top)) / region.span
+          : 1.52 *
+              Math.min(camera.right / (size.x + 3), camera.top / (size.y + 3)),
+      );
+    }
     camera.updateProjectionMatrix();
     controls.update();
     style();
@@ -418,7 +537,8 @@ export function mountCity(
       if (closed) return;
       model = batchDistrict(source, area);
       scene.add(model.city);
-      show(mode, selected, streetView);
+      if (selected) show(mode, selected, streetView, insideFocus);
+      else style();
       onModel("ready");
     } finally {
       dispose(source);
@@ -444,6 +564,7 @@ export function mountCity(
     for (const part of root.children) {
       if (!(part instanceof T.Mesh)) continue;
       part.receiveShadow = true;
+      part.userData.tint = part.material.color.clone();
       const { type } = part.userData;
       if (["tactile", "crossing", "marking"].includes(type)) {
         part.material.polygonOffset = true;
@@ -459,6 +580,43 @@ export function mountCity(
     if (!closed) onStreets("error");
   });
 
+  async function loadInterior(kind: Interior) {
+    if (requested.has(kind)) return;
+    requested.add(kind);
+    onInterior(kind, "loading");
+    try {
+      const res = await fetch(
+        base +
+          (kind === "west" ? "shibuya-west" : area + "-underground") +
+          ".glb",
+        { signal: abort.signal },
+      );
+      if (!res.ok) throw Error("Missing interior");
+      const { scene: root } = await new GLTFLoader().parseAsync(
+        await res.arrayBuffer(),
+        "",
+      );
+      if (closed) {
+        dispose(root);
+        return;
+      }
+      const model = prepareInterior(root, kind);
+      if (model.bounds.isEmpty()) {
+        dispose(root);
+        throw Error("No interior floors");
+      }
+      interiors.set(kind, model);
+      inside.add(root);
+      if (insideFocus?.kind === kind)
+        show(mode, selected, streetView, insideFocus);
+      else style();
+      onInterior(kind, "ready");
+    } catch {
+      requested.delete(kind);
+      if (!closed) onInterior(kind, "error");
+    }
+  }
+
   let start: PointerEvent | undefined;
   function down(event: PointerEvent) {
     start = event.isPrimary && event.button === 0 ? event : undefined;
@@ -468,7 +626,6 @@ export function mountCity(
     start = undefined;
     if (
       streetView ||
-      !model?.city.visible ||
       !press ||
       press.pointerId !== event.pointerId ||
       Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) >
@@ -484,6 +641,21 @@ export function mountCity(
       ),
       camera,
     );
+    for (const { root, kind, floors } of Array.from(interiors.values())) {
+      if (!root.visible || !layers[kind]) continue;
+      const floor = ray.intersectObjects(floors, false)[0];
+      if (floor) {
+        onFocus({
+          kind,
+          id:
+            kind === "west"
+              ? floor.object.userData.room
+              : concourseFocus(floor.point.x, floor.point.z, area),
+        });
+        return;
+      }
+    }
+    if (!model?.city.visible || opacity < 0.4) return;
     const hit = ray.intersectObjects(model.city.children)[0];
     if (hit?.object.userData.place) onSelect(hit.object.userData.place);
   }
@@ -531,13 +703,13 @@ export function mountCity(
     ) {
       bayLayout = departures;
       if (section) {
-        scene.remove(section);
+        transfers.remove(section);
         dispose(section);
         section = undefined;
       }
       if (inspect && path.length > 1) {
         section = sectionLayer(path);
-        scene.add(section);
+        transfers.add(section);
       }
       route = path;
       origin = a;
@@ -547,23 +719,24 @@ export function mountCity(
       net: Network | null,
       level: number | null,
       walk: Walk | null,
-      street: boolean,
       selectedArea?: string,
     ) {
       if (network) {
-        scene.remove(network);
+        transfers.remove(network);
         dispose(network);
         network = undefined;
       }
       if (net) {
-        network = transferLayer(net, level, walk, street, selectedArea);
-        roadFallback = street;
-        network.visible = !street || !roads;
-        scene.add(network);
+        network = transferLayer(net, level, walk, selectedArea);
+        transfers.add(network);
       }
-      draw();
+      style();
     },
-    setOpacity(value: number) {
+    setLayers(next: Layers, value: number) {
+      layers = next;
+      if (layers.underground) void loadInterior("underground");
+      if (area === "shibuya" && (layers.west || layers.shell))
+        void loadInterior("west");
       opacity = value;
       style();
     },
@@ -579,7 +752,11 @@ export function mountCity(
       cancelAnimationFrame(frame);
       dispose(background);
       dispose(scene);
+      dispose(inside);
+      dispose(transfers);
+      glass.dispose();
       light.dispose();
+      interiorLight.dispose();
       renderer.dispose();
     },
   };
